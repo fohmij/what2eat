@@ -33,10 +33,17 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 
 ---
 
-## 🚀 Installation
+## 📲 Download (Android)
+
+Download the latest signed Android APK directly from the [GitHub Releases](https://github.com/fohmij/what2eat/releases/latest) page to install or update the app on your phone.
+
+---
+
+## 🚀 Installation (Development)
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/fohmij/what2eat.git
 cd what2eat
 flutter pub get
 flutter run
+```
