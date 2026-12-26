@@ -8,19 +8,21 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 
 ## ✨ Features
 
-- 📋 Add your own dishes (with image & description)
-- 🔄 Swipe-based decision system (similar to Tinder)
+- 📋 Add your own dishes (with image, tags, search & description)
+- 🔄 Swipe-based decision system (swipe up or optionally left to skip, swipe right to bookmark with Tinder-style animations)
+- 🔖 Save favorite picks via the permanent **Gespeichert** filter tag (combinable with tags & search, removable in dish details or via **Gespeicherte Liste leeren**)
 - ❤️ Flip cards to view more details
-- ♻️ Reset the stack anytime
+- ♻️ Reset the stack anytime & go back to previous dishes
+- 💾 Export & restore backups (including images and saved state)
 - 🌙 Light & Dark mode support
 
 ---
 
 ## 📱 Screens
 
-- **Dishes**: Overview of all saved meals  
-- **Swipe**: Interactive decision-making via gestures  
-- **Settings**: Theme selection and app info  
+- **Dishes**: Overview of all saved meals with search, tags, and permanent `🔖 Gespeichert` filter  
+- **Swipe**: Interactive decision-making via swipe gestures (bookmark right, skip up / optional left, previous down)  
+- **Settings**: Theme selection, swipe-left-to-skip toggle, backup/restore, and app info  
 
 ---
 

@@ -1,19 +1,193 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:what2eat/home_page.dart';
+import 'package:what2eat/dish_backup.dart';
+import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/pages/dish_detail_page.dart';
+import 'package:what2eat/pages/dishes_page.dart';
+import 'package:what2eat/pages/settings_page.dart';
 
 void main() {
-  testWidgets('App starts and shows title', (WidgetTester tester) async {
-    await tester.pumpWidget(const What2EatApp());
+  test('Dish JSON and backup preserve isSaved and stay backward compatible', () async {
+    final legacyDish = Dish.fromJson({
+      'id': 'legacy-1',
+      'title': 'Altes Gericht',
+      'description': 'Ohne isSaved Feld',
+      'imageUrl': '',
+      'tags': ['Schnell'],
+    });
+    expect(legacyDish.isSaved, isFalse);
 
-    expect(find.text('What2Eat'), findsWidgets);
-    expect(find.byIcon(Icons.add), findsOneWidget);
+    final savedDish = legacyDish.copyWith(id: 'saved-1', isSaved: true);
+    final backup = await DishBackup.collect([legacyDish, savedDish], (_) async => null);
+    final decoded = DishBackup.decode(backup.encode());
+
+    expect(decoded.dishes.length, 2);
+    expect(decoded.dishes[0].isSaved, isFalse);
+    expect(decoded.dishes[1].isSaved, isTrue);
+  });
+
+  testWidgets('DishesPage shows disabled saved chip when empty, info hint on tap, and clear button', (
+    WidgetTester tester,
+  ) async {
+    final unsaved = Dish(
+      id: '1',
+      title: 'Pasta',
+      description: 'Lecker',
+      imageUrl: '',
+      tags: const ['Italienisch'],
+    );
+    final saved = Dish(
+      id: '2',
+      title: 'Salat',
+      description: 'Frisch',
+      imageUrl: '',
+      tags: const ['Gesund'],
+      isSaved: true,
+    );
+
+    // 1. Empty saved state -> chip disabled
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DishesPage(
+            dishes: [unsaved],
+            onTap: (_) {},
+            onDelete: (_) {},
+            onEdit: (_) {},
+            onConfirmDelete: (_) async => false,
+            onAdd: () {},
+            allTags: const ['Italienisch'],
+            activeTags: const {},
+            onTagToggled: (_) {},
+            isSavedFilterActive: false,
+            onSavedFilterToggled: () {},
+            onClearSavedDishes: () {},
+            isSearchVisible: false,
+            searchQuery: '',
+            onSearchChanged: (_) {},
+            onSearchCleared: () {},
+          ),
+        ),
+      ),
+    );
+
+    final disabledChip = tester.widget<FilterChip>(
+      find.widgetWithText(FilterChip, '🔖 Gespeichert (0)'),
+    );
+    expect(disabledChip.onSelected, isNull);
+    expect(find.text('Info'), findsNothing);
+
+    // 2. Active saved filter -> info button visible, hint only after tap, clear button present
+    var clearCalled = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DishesPage(
+            dishes: [unsaved, saved],
+            onTap: (_) {},
+            onDelete: (_) {},
+            onEdit: (_) {},
+            onConfirmDelete: (_) async => false,
+            onAdd: () {},
+            allTags: const ['Gesund', 'Italienisch'],
+            activeTags: const {},
+            onTagToggled: (_) {},
+            isSavedFilterActive: true,
+            onSavedFilterToggled: () {},
+            onClearSavedDishes: () => clearCalled = true,
+            isSearchVisible: false,
+            searchQuery: '',
+            onSearchChanged: (_) {},
+            onSearchCleared: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('🔖 Gespeichert (1)'), findsOneWidget);
+    expect(find.text('Salat'), findsOneWidget);
+    expect(find.text('Pasta'), findsNothing);
+
+    const hintText =
+        'Einzelne Gerichte kannst du durch Antippen des Tags ‚Gespeichert‘ in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
+    expect(find.text(hintText), findsNothing);
+
+    await tester.tap(find.text('Info'));
+    await tester.pumpAndSettle();
+    expect(find.text(hintText), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Gespeicherte Liste leeren'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.text('Gespeicherte Liste leeren'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gespeicherte Liste leeren'));
+    await tester.pump();
+    expect(clearCalled, isTrue);
+  });
+
+  testWidgets('DishDetailSheet removes saved tag on tap without deleting dish', (
+    WidgetTester tester,
+  ) async {
+    var removedSaved = false;
+    var deletedDish = false;
+    final dish = Dish(
+      id: '2',
+      title: 'Salat',
+      description: 'Frisch',
+      imageUrl: '',
+      tags: const ['Gesund'],
+      isSaved: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DishDetailSheet(
+            dish: dish,
+            onConfirmDelete: (_) async => false,
+            onDelete: (_) async => deletedDish = true,
+            onRemoveSaved: (_) async => removedSaved = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('🔖 Gespeichert'), findsOneWidget);
+    await tester.tap(find.text('🔖 Gespeichert'));
+    await tester.pumpAndSettle();
+
+    expect(removedSaved, isTrue);
+    expect(deletedDish, isFalse);
+    expect(find.text('🔖 Gespeichert'), findsNothing);
+  });
+
+  testWidgets('SettingsPage renders swipe-left-to-skip toggle', (
+    WidgetTester tester,
+  ) async {
+    var toggledValue = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsPage(
+            onBackup: () {},
+            themeMode: ThemeMode.system,
+            onThemeModeChanged: (_) {},
+            swipeLeftToSkip: false,
+            onSwipeLeftToSkipChanged: (v) => toggledValue = v,
+            dishCount: 3,
+            swipeIndex: 0,
+            hasMoreCards: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Nach links wischen zum Überspringen'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(toggledValue, isTrue);
   });
 }

@@ -4,6 +4,8 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onBackup;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final bool swipeLeftToSkip;
+  final ValueChanged<bool> onSwipeLeftToSkipChanged;
   final int dishCount;
   final int swipeIndex;
   final bool hasMoreCards;
@@ -13,6 +15,8 @@ class SettingsPage extends StatelessWidget {
     required this.onBackup,
     required this.themeMode,
     required this.onThemeModeChanged,
+    required this.swipeLeftToSkip,
+    required this.onSwipeLeftToSkipChanged,
     required this.dishCount,
     required this.swipeIndex,
     required this.hasMoreCards,
@@ -127,6 +131,16 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          secondary: const Icon(Icons.swipe_left_outlined),
+          title: const Text('Nach links wischen zum Überspringen'),
+          subtitle: const Text(
+            'Überspringt Gerichte beim Wischen nach links (zusätzlich zu nach oben)',
+          ),
+          value: swipeLeftToSkip,
+          onChanged: onSwipeLeftToSkipChanged,
+        ),
         ListTile(
           leading: const Icon(Icons.backup_outlined),
           title: const Text('Externes Backup'),

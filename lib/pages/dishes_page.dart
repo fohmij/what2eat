@@ -13,6 +13,9 @@ class DishesPage extends StatefulWidget {
   final List<String> allTags;
   final Set<String> activeTags;
   final ValueChanged<String> onTagToggled;
+  final bool isSavedFilterActive;
+  final VoidCallback onSavedFilterToggled;
+  final VoidCallback onClearSavedDishes;
   final bool isSearchVisible;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
@@ -29,6 +32,9 @@ class DishesPage extends StatefulWidget {
     required this.allTags,
     required this.activeTags,
     required this.onTagToggled,
+    required this.isSavedFilterActive,
+    required this.onSavedFilterToggled,
+    required this.onClearSavedDishes,
     required this.isSearchVisible,
     required this.searchQuery,
     required this.onSearchChanged,
@@ -40,8 +46,12 @@ class DishesPage extends StatefulWidget {
 }
 
 class _DishesPageState extends State<DishesPage> {
+  static const String _savedInfoText =
+      'Einzelne Gerichte kannst du durch Antippen des Tags ‚Gespeichert‘ in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
+
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  bool _isSavedInfoVisible = false;
 
   @override
   void initState() {
@@ -67,6 +77,10 @@ class _DishesPageState extends State<DishesPage> {
         }
       });
     }
+
+    if (!widget.isSavedFilterActive && _isSavedInfoVisible) {
+      _isSavedInfoVisible = false;
+    }
   }
 
   @override
@@ -89,19 +103,45 @@ class _DishesPageState extends State<DishesPage> {
     return searchableText.contains(lowerQuery);
   }
 
+  Widget _buildClearSavedButton(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: widget.onClearSavedDishes,
+          icon: const Icon(Icons.bookmark_remove_outlined),
+          label: const Text('Gespeicherte Liste leeren'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.error,
+            side: BorderSide(color: colors.error.withValues(alpha: 0.6)),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final trimmedSearchQuery = widget.searchQuery.trim();
+    final savedCount = widget.dishes.where((dish) => dish.isSaved).length;
+    final hasSavedDishes = savedCount > 0;
     final filteredDishes = widget.dishes.where((dish) {
+      final matchesSaved = !widget.isSavedFilterActive || dish.isSaved;
       final matchesTags = widget.activeTags.isEmpty ||
           widget.activeTags.every((tag) => dish.tags.contains(tag));
       final matchesSearch = _matchesSearch(dish, trimmedSearchQuery);
 
-      return matchesTags && matchesSearch;
+      return matchesSaved && matchesTags && matchesSearch;
     }).toList();
 
-    final hasActiveFilter = widget.activeTags.isNotEmpty ||
+    final hasActiveFilter = widget.isSavedFilterActive ||
+        widget.activeTags.isNotEmpty ||
         trimmedSearchQuery.isNotEmpty;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Stack(
       children: [
@@ -144,7 +184,8 @@ class _DishesPageState extends State<DishesPage> {
                   const SizedBox(width: 4),
                   FilterChip(
                     label: const Text('Alle'),
-                    selected: widget.activeTags.isEmpty,
+                    selected:
+                        !widget.isSavedFilterActive && widget.activeTags.isEmpty,
                     showCheckmark: false,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -152,6 +193,27 @@ class _DishesPageState extends State<DishesPage> {
                     onSelected: (_) {
                       widget.onTagToggled('__clear__');
                     },
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text(
+                      '🔖 Gespeichert ($savedCount)',
+                      style: hasSavedDishes
+                          ? null
+                          : TextStyle(
+                              color: theme.disabledColor,
+                            ),
+                    ),
+                    selected: hasSavedDishes && widget.isSavedFilterActive,
+                    showCheckmark: false,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    onSelected: hasSavedDishes
+                        ? (_) => widget.onSavedFilterToggled()
+                        : null,
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -177,42 +239,104 @@ class _DishesPageState extends State<DishesPage> {
                 ],
               ),
             ),
+            if (widget.isSavedFilterActive)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _isSavedInfoVisible = !_isSavedInfoVisible;
+                          });
+                        },
+                        icon: const Icon(Icons.info_outline, size: 18),
+                        label: const Text('Info'),
+                      ),
+                    ),
+                    if (_isSavedInfoVisible)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 6, bottom: 4),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: colors.outlineVariant,
+                          ),
+                        ),
+                        child: Text(
+                          _savedInfoText,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             Expanded(
               child: filteredDishes.isEmpty
-                  ? Center(
-                      child: Text(
-                        hasActiveFilter
-                            ? 'Keine passenden Gerichte gefunden.'
-                            : 'Keine Gerichte vorhanden. \nTippe auf +, um eins hinzuzufügen.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+                  ? Column(
+                      children: [
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              hasActiveFilter
+                                  ? 'Keine passenden Gerichte gefunden.'
+                                  : 'Keine Gerichte vorhanden. \nTippe auf +, um eins hinzuzufügen.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ),
+                        if (widget.isSavedFilterActive && hasSavedDishes)
+                          _buildClearSavedButton(context),
+                      ],
                     )
-                  : GridView.builder(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 0,
-                        childAspectRatio: 0.65,
-                      ),
-                      itemCount: filteredDishes.length,
-                      padding: const EdgeInsets.only(
-                        left: 16,
-                        right: 16,
-                        top: 8,
-                        bottom: 80,
-                      ),
-                      itemBuilder: (context, index) {
-                        final dish = filteredDishes[index];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => widget.onTap(dish),
-                          child: Card(
-                            color:
-                                Theme.of(context).brightness == Brightness.light
-                                    ? Colors.white
-                                    : const Color.fromARGB(255, 50, 50, 60),
+                  : CustomScrollView(
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.only(
+                            left: 16,
+                            right: 16,
+                            top: 8,
+                            bottom:
+                                widget.isSavedFilterActive && hasSavedDishes
+                                    ? 8
+                                    : 80,
+                          ),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 0,
+                              childAspectRatio: 0.65,
+                            ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final dish = filteredDishes[index];
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () => widget.onTap(dish),
+                                  child: Card(
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.light
+                                        ? Colors.white
+                                        : const Color.fromARGB(255, 50, 50, 60),
                             margin: const EdgeInsets.only(bottom: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -305,7 +429,16 @@ class _DishesPageState extends State<DishesPage> {
                             ),
                           ),
                         );
-                      },
+                              },
+                              childCount: filteredDishes.length,
+                            ),
+                          ),
+                        ),
+                        if (widget.isSavedFilterActive && hasSavedDishes)
+                          SliverToBoxAdapter(
+                            child: _buildClearSavedButton(context),
+                          ),
+                      ],
                     ),
             ),
           ],

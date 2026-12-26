@@ -17,11 +17,13 @@ class DishDetailSheet extends StatefulWidget {
     required this.dish,
     required this.onConfirmDelete,
     required this.onDelete,
+    required this.onRemoveSaved,
   });
 
   final Dish dish;
   final Future<bool> Function(Dish) onConfirmDelete;
   final Future<void> Function(Dish) onDelete;
+  final Future<void> Function(Dish) onRemoveSaved;
 
   @override
   State<DishDetailSheet> createState() => _DishDetailSheetState();
@@ -30,13 +32,25 @@ class DishDetailSheet extends StatefulWidget {
 class _DishDetailSheetState extends State<DishDetailSheet> {
   bool _isDeleting = false;
   bool _isClosing = false;
+  late bool _isSaved;
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
 
   @override
   void initState() {
     super.initState();
+    _isSaved = widget.dish.isSaved;
     _sheetController.addListener(_closeIfDraggedDown);
+  }
+
+  Future<void> _removeFromSaved() async {
+    if (!_isSaved) return;
+    await widget.onRemoveSaved(widget.dish);
+    if (!mounted) return;
+    setState(() => _isSaved = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Aus „Gespeichert“ entfernt')),
+    );
   }
 
   void _closeIfDraggedDown() {
@@ -163,14 +177,20 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(dish.title, style: theme.textTheme.headlineSmall),
-                        if (dish.tags.isNotEmpty) ...[
+                        if (_isSaved || dish.tags.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
                             runSpacing: 4,
-                            children: dish.tags
-                                .map((tag) => Chip(label: Text(tag)))
-                                .toList(),
+                            children: [
+                              if (_isSaved)
+                                ActionChip(
+                                  label: const Text('🔖 Gespeichert'),
+                                  tooltip: 'Aus „Gespeichert“ entfernen',
+                                  onPressed: _removeFromSaved,
+                                ),
+                              ...dish.tags.map((tag) => Chip(label: Text(tag))),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 16),

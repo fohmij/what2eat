@@ -61,6 +61,7 @@ class MetaHomePage extends StatefulWidget {
 
 class _MetaHomePageState extends State<MetaHomePage> {
   static const String _storageKey = 'saved_dishes';
+  static const String _swipeLeftToSkipKey = 'swipe_left_to_skip';
 
   final ImagePicker _picker = ImagePicker();
   final List<Dish> _dishes = [];
@@ -79,7 +80,11 @@ class _MetaHomePageState extends State<MetaHomePage> {
   int _swipeIndex = 0;
   bool _isSwipeCardFlipped = false;
   double _swipeVerticalOffset = 0.0;
+  double _swipeHorizontalOffset = 0.0;
   bool _isRejecting = false;
+  bool _isAnimatingHorizontal = false;
+  bool _swipeLeftToSkip = false;
+  bool _isSavedFilterActive = false;
   bool _isDishSearchVisible = false;
   String _dishSearchQuery = '';
   final Set<String> _activeTags = {};
@@ -126,6 +131,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         ..clear()
         ..addAll(merged);
       _activeTags.clear();
+      _isSavedFilterActive = false;
       _dishSearchQuery = '';
     });
     _extractTags();
@@ -133,7 +139,24 @@ class _MetaHomePageState extends State<MetaHomePage> {
   }
 
   Future<void> _loadData() async {
+    await _loadSettings();
     await _loadDishes();
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _swipeLeftToSkip = prefs.getBool(_swipeLeftToSkipKey) ?? false;
+    });
+  }
+
+  Future<void> _setSwipeLeftToSkip(bool value) async {
+    setState(() {
+      _swipeLeftToSkip = value;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_swipeLeftToSkipKey, value);
   }
 
   Future<void> _loadDishes() async {
@@ -302,6 +325,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
       imageUrl: imageUrl,
       localImagePath: _selectedImagePath,
       tags: _selectedTags.toList(),
+      isSaved: _editingDish?.isSaved ?? false,
     );
 
     setState(() {
@@ -364,7 +388,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
   Future<void> _removeDish(Dish dish) async {
     setState(() {
-      _dishes.remove(dish);
+      _dishes.removeWhere((d) => d.id == dish.id);
+      if (!_dishes.any((d) => d.isSaved)) {
+        _isSavedFilterActive = false;
+      }
       if (_swipeIndex > _dishes.length) {
         _swipeIndex = _dishes.length;
       }
@@ -379,6 +406,64 @@ class _MetaHomePageState extends State<MetaHomePage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text('Gericht gelöscht: ${dish.title}')));
+  }
+
+  Future<void> _setDishSaved(Dish dish, bool saved) async {
+    final index = _dishes.indexWhere((element) => element.id == dish.id);
+    if (index == -1 || _dishes[index].isSaved == saved) return;
+
+    setState(() {
+      _dishes[index] = _dishes[index].copyWith(isSaved: saved);
+      if (!saved && !_dishes.any((d) => d.isSaved)) {
+        _isSavedFilterActive = false;
+      }
+    });
+    await _saveDishes();
+  }
+
+  Future<void> _confirmAndClearSavedDishes() async {
+    if (!_dishes.any((d) => d.isSaved)) return;
+
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              title: const Text('Gespeicherte Liste leeren'),
+              content: const Text(
+                'Möchtest du alle gespeicherten Gerichte aus der Liste entfernen? Die eigentlichen Gerichte werden dabei nicht gelöscht.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Abbrechen'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Leeren'),
+                ),
+              ],
+            );
+          },
+        ) ??
+        false;
+
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      for (int i = 0; i < _dishes.length; i++) {
+        if (_dishes[i].isSaved) {
+          _dishes[i] = _dishes[i].copyWith(isSaved: false);
+        }
+      }
+      _isSavedFilterActive = false;
+    });
+    await _saveDishes();
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Gespeicherte Liste geleert')),
+    );
   }
 
   Future<void> _showDishDetail(Dish dish) async {
@@ -400,12 +485,17 @@ class _MetaHomePageState extends State<MetaHomePage> {
         dish: dish,
         onConfirmDelete: _confirmDelete,
         onDelete: _removeDish,
+        onRemoveSaved: (target) => _setDishSaved(target, false),
       ),
     );
 
     if (!mounted) return;
     if (result == DishDetailResult.edit) {
-      await _showDishDialog(dish);
+      final currentDish = _dishes.firstWhere(
+        (d) => d.id == dish.id,
+        orElse: () => dish,
+      );
+      await _showDishDialog(currentDish);
     }
   }
 
@@ -418,15 +508,19 @@ class _MetaHomePageState extends State<MetaHomePage> {
       _isRejectAnimationRunning = true;
       setState(() {
         _swipeVerticalOffset = -MediaQuery.of(context).size.height;
+        _swipeHorizontalOffset = 0.0;
         _isRejecting = true;
+        _isAnimatingHorizontal = false;
       });
-      Future.delayed(const Duration(milliseconds: 260), () {
+      Future.delayed(const Duration(milliseconds: 240), () {
         if (!mounted) return;
         setState(() {
           _swipeIndex = (_swipeIndex + 1).clamp(0, _dishes.length);
           _isSwipeCardFlipped = false;
           _swipeVerticalOffset = 0.0;
+          _swipeHorizontalOffset = 0.0;
           _isRejecting = false;
+          _isAnimatingHorizontal = false;
           _isRejectAnimationRunning = false;
         });
       });
@@ -437,7 +531,58 @@ class _MetaHomePageState extends State<MetaHomePage> {
       _swipeIndex = (_swipeIndex + 1).clamp(0, _dishes.length);
       _isSwipeCardFlipped = false;
       _swipeVerticalOffset = 0.0;
+      _swipeHorizontalOffset = 0.0;
       _isRejecting = false;
+      _isAnimatingHorizontal = false;
+    });
+  }
+
+  void _saveSwipe(Dish dish) {
+    if (!_hasMoreCards || _isRejectAnimationRunning) return;
+
+    _isRejectAnimationRunning = true;
+    _setDishSaved(dish, true);
+    setState(() {
+      _swipeHorizontalOffset = MediaQuery.of(context).size.width * 1.25;
+      _swipeVerticalOffset = 0.0;
+      _isAnimatingHorizontal = true;
+      _isRejecting = false;
+    });
+    Future.delayed(const Duration(milliseconds: 240), () {
+      if (!mounted) return;
+      setState(() {
+        _swipeIndex = (_swipeIndex + 1).clamp(0, _dishes.length);
+        _isSwipeCardFlipped = false;
+        _swipeVerticalOffset = 0.0;
+        _swipeHorizontalOffset = 0.0;
+        _isRejecting = false;
+        _isAnimatingHorizontal = false;
+        _isRejectAnimationRunning = false;
+      });
+    });
+  }
+
+  void _skipLeftSwipe() {
+    if (!_hasMoreCards || _isRejectAnimationRunning) return;
+
+    _isRejectAnimationRunning = true;
+    setState(() {
+      _swipeHorizontalOffset = -MediaQuery.of(context).size.width * 1.25;
+      _swipeVerticalOffset = 0.0;
+      _isAnimatingHorizontal = true;
+      _isRejecting = false;
+    });
+    Future.delayed(const Duration(milliseconds: 240), () {
+      if (!mounted) return;
+      setState(() {
+        _swipeIndex = (_swipeIndex + 1).clamp(0, _dishes.length);
+        _isSwipeCardFlipped = false;
+        _swipeVerticalOffset = 0.0;
+        _swipeHorizontalOffset = 0.0;
+        _isRejecting = false;
+        _isAnimatingHorizontal = false;
+        _isRejectAnimationRunning = false;
+      });
     });
   }
 
@@ -446,7 +591,9 @@ class _MetaHomePageState extends State<MetaHomePage> {
       _swipeIndex = 0;
       _isSwipeCardFlipped = false;
       _swipeVerticalOffset = 0;
+      _swipeHorizontalOffset = 0;
       _isRejecting = false;
+      _isAnimatingHorizontal = false;
     });
   }
 
@@ -919,6 +1066,13 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onAdd: () => _showDishDialog(),
         allTags: _allTags,
         activeTags: _activeTags,
+        isSavedFilterActive: _isSavedFilterActive,
+        onSavedFilterToggled: () {
+          setState(() {
+            _isSavedFilterActive = !_isSavedFilterActive;
+          });
+        },
+        onClearSavedDishes: _confirmAndClearSavedDishes,
         onSearchChanged: (value) {
           setState(() {
             _dishSearchQuery = value;
@@ -933,6 +1087,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
           setState(() {
             if (tag == '__clear__') {
               _activeTags.clear();
+              _isSavedFilterActive = false;
               return;
             }
 
@@ -963,14 +1118,24 @@ class _MetaHomePageState extends State<MetaHomePage> {
         swipeIndex: _swipeIndex,
         isSwipeCardFlipped: _isSwipeCardFlipped,
         swipeVerticalOffset: _swipeVerticalOffset,
+        swipeHorizontalOffset: _swipeHorizontalOffset,
         isRejecting: _isRejecting,
+        isAnimatingHorizontal: _isAnimatingHorizontal,
+        swipeLeftToSkip: _swipeLeftToSkip,
         onReset: _resetSwipeStack,
         onRejectSwipe: _rejectSwipe,
+        onSaveSwipe: _saveSwipe,
+        onSkipLeftSwipe: _skipLeftSwipe,
         onPreviousDish: () {
           setState(() {
             if (_swipeIndex > 0) {
               _swipeIndex--;
               _isSwipeCardFlipped = false;
+              _swipeVerticalOffset = 0;
+              _swipeHorizontalOffset = 0;
+              _isRejecting = false;
+              _isAnimatingHorizontal = false;
+            } else {
               _swipeVerticalOffset = 0;
               _isRejecting = false;
             }
@@ -982,21 +1147,46 @@ class _MetaHomePageState extends State<MetaHomePage> {
           });
         },
         onVerticalDragUpdate: (delta) {
+          if (_isRejectAnimationRunning) return;
           setState(() {
             _swipeVerticalOffset += delta;
-            _isRejecting = _swipeVerticalOffset < -20;
           });
         },
         onVerticalDragEnd: (details) {
+          if (_isRejectAnimationRunning) return;
           setState(() {
             _swipeVerticalOffset = 0;
             _isRejecting = false;
           });
         },
         onVerticalDragCancel: () {
+          if (_isRejectAnimationRunning) return;
           setState(() {
             _swipeVerticalOffset = 0;
             _isRejecting = false;
+          });
+        },
+        onHorizontalDragUpdate: (delta) {
+          if (_isRejectAnimationRunning) return;
+          setState(() {
+            final next = _swipeHorizontalOffset + delta;
+            _swipeHorizontalOffset = _swipeLeftToSkip
+                ? next
+                : next.clamp(0.0, 240.0);
+          });
+        },
+        onHorizontalDragEnd: (details) {
+          if (_isRejectAnimationRunning) return;
+          setState(() {
+            _swipeHorizontalOffset = 0;
+            _isAnimatingHorizontal = false;
+          });
+        },
+        onHorizontalDragCancel: () {
+          if (_isRejectAnimationRunning) return;
+          setState(() {
+            _swipeHorizontalOffset = 0;
+            _isAnimatingHorizontal = false;
           });
         },
       ),
@@ -1004,6 +1194,8 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onBackup: _openBackup,
         themeMode: widget.themeMode,
         onThemeModeChanged: widget.onThemeModeChanged,
+        swipeLeftToSkip: _swipeLeftToSkip,
+        onSwipeLeftToSkipChanged: _setSwipeLeftToSkip,
         dishCount: _dishes.length,
         swipeIndex: _swipeIndex,
         hasMoreCards: _swipeIndex < _dishes.length,

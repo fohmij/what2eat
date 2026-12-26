@@ -11,15 +11,23 @@ class SwipePage extends StatelessWidget {
 
   final bool isSwipeCardFlipped;
   final double swipeVerticalOffset;
+  final double swipeHorizontalOffset;
   final bool isRejecting;
+  final bool isAnimatingHorizontal;
+  final bool swipeLeftToSkip;
 
   final VoidCallback onReset;
   final Function({bool animate}) onRejectSwipe;
+  final ValueChanged<Dish> onSaveSwipe;
+  final VoidCallback onSkipLeftSwipe;
   final VoidCallback onPreviousDish;
   final VoidCallback onFlipCard;
   final Function(double) onVerticalDragUpdate;
   final Function(DragEndDetails) onVerticalDragEnd;
   final VoidCallback onVerticalDragCancel;
+  final ValueChanged<double> onHorizontalDragUpdate;
+  final ValueChanged<DragEndDetails> onHorizontalDragEnd;
+  final VoidCallback onHorizontalDragCancel;
 
   final List<String> allTags;
   final Set<String> activeTags;
@@ -31,14 +39,22 @@ class SwipePage extends StatelessWidget {
     required this.swipeIndex,
     required this.isSwipeCardFlipped,
     required this.swipeVerticalOffset,
+    required this.swipeHorizontalOffset,
     required this.isRejecting,
+    required this.isAnimatingHorizontal,
+    required this.swipeLeftToSkip,
     required this.onReset,
     required this.onRejectSwipe,
+    required this.onSaveSwipe,
+    required this.onSkipLeftSwipe,
     required this.onPreviousDish,
     required this.onFlipCard,
     required this.onVerticalDragUpdate,
     required this.onVerticalDragEnd,
     required this.onVerticalDragCancel,
+    required this.onHorizontalDragUpdate,
+    required this.onHorizontalDragEnd,
+    required this.onHorizontalDragCancel,
     required this.allTags,
     required this.activeTags,
     required this.onTagToggled,
@@ -49,10 +65,54 @@ class SwipePage extends StatelessWidget {
     return _buildSwipeTab(context);
   }
 
+  Widget _buildSwipeStamp({
+    required IconData icon,
+    required Color color,
+    required double opacity,
+    required double angle,
+  }) {
+    if (opacity <= 0.01) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Opacity(
+        opacity: opacity,
+        child: Transform.rotate(
+          angle: angle,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.45),
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: 4),
+            ),
+            child: Icon(icon, color: color, size: 48),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSwipeCard(BuildContext context, Dish dish) {
     final verticalOffset = isRejecting
         ? swipeVerticalOffset // KEIN clamp bei Animation
         : swipeVerticalOffset.clamp(-220.0, 220.0);
+    final horizontalOffset = isAnimatingHorizontal
+        ? swipeHorizontalOffset
+        : swipeHorizontalOffset.clamp(swipeLeftToSkip ? -240.0 : 0.0, 240.0);
+
+    final rotationAngle = (horizontalOffset / 340.0).clamp(-0.35, 0.35);
+    final saveProgress = (horizontalOffset / 110.0).clamp(0.0, 1.0);
+    final skipLeftProgress = swipeLeftToSkip
+        ? (-horizontalOffset / 110.0).clamp(0.0, 1.0)
+        : 0.0;
+    final skipUpProgress = (-verticalOffset / 110.0).clamp(0.0, 1.0);
+    final skipProgress = max(skipLeftProgress, skipUpProgress);
+
+    final isFlyingOut = isRejecting || isAnimatingHorizontal;
+    final animationDuration = isFlyingOut
+        ? const Duration(milliseconds: 220)
+        : (horizontalOffset == 0 && verticalOffset == 0
+              ? const Duration(milliseconds: 180)
+              : const Duration(milliseconds: 40));
 
     return Stack(
       alignment: Alignment.center,
@@ -78,7 +138,7 @@ class SwipePage extends StatelessWidget {
                         Icon(Icons.refresh, color: Colors.white, size: 34),
                         SizedBox(height: 8),
                         Text(
-                          'Stapel zurücksetzen',
+                          'Vorheriges Gericht',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Colors.white,
@@ -95,19 +155,25 @@ class SwipePage extends StatelessWidget {
           ),
         ),
         AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          transform: Matrix4.translationValues(0, verticalOffset, 0),
+          duration: animationDuration,
+          curve: Curves.easeOut,
+          transformAlignment: Alignment.center,
+          transform: Matrix4.translationValues(
+            horizontalOffset,
+            verticalOffset,
+            0,
+          )..rotateZ(rotationAngle),
           child: GestureDetector(
             onVerticalDragUpdate: (details) =>
                 onVerticalDragUpdate(details.delta.dy),
             onVerticalDragEnd: (details) {
               if (swipeVerticalOffset < -50 ||
                   details.velocity.pixelsPerSecond.dy < -500) {
-                // 🔺 nach oben → reject
+                // 🔺 nach oben → überspringen
                 onRejectSwipe(animate: true);
               } else if (swipeVerticalOffset > 80 ||
                   details.velocity.pixelsPerSecond.dy > 500) {
-                // 🔻 nach unten → reset
+                // 🔻 nach unten → vorheriges Gericht
                 onPreviousDish();
               } else {
                 // zurück in Mitte
@@ -115,6 +181,23 @@ class SwipePage extends StatelessWidget {
               }
             },
             onVerticalDragCancel: onVerticalDragCancel,
+            onHorizontalDragUpdate: (details) =>
+                onHorizontalDragUpdate(details.delta.dx),
+            onHorizontalDragEnd: (details) {
+              if (swipeHorizontalOffset > 80 ||
+                  details.velocity.pixelsPerSecond.dx > 500) {
+                // ➡️ nach rechts → merken & nächstes Gericht
+                onSaveSwipe(dish);
+              } else if (swipeLeftToSkip &&
+                  (swipeHorizontalOffset < -80 ||
+                      details.velocity.pixelsPerSecond.dx < -500)) {
+                // ⬅️ nach links → überspringen (wenn aktiviert)
+                onSkipLeftSwipe();
+              } else {
+                onHorizontalDragEnd(details);
+              }
+            },
+            onHorizontalDragCancel: onHorizontalDragCancel,
             child: InkWell(
               onTap: onFlipCard,
               child: Card(
@@ -123,29 +206,70 @@ class SwipePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 clipBehavior: Clip.hardEdge,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  transitionBuilder: (child, animation) {
-                    final rotate = Tween(
-                      begin: 1.0,
-                      end: 0.0,
-                    ).animate(animation);
-                    return AnimatedBuilder(
-                      animation: rotate,
-                      child: child,
-                      builder: (context, child) {
-                        final value = rotate.value;
-                        return Transform(
-                          transform: Matrix4.rotationY(value * 3.14159),
-                          alignment: Alignment.center,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      transitionBuilder: (child, animation) {
+                        final rotate = Tween(
+                          begin: 1.0,
+                          end: 0.0,
+                        ).animate(animation);
+                        return AnimatedBuilder(
+                          animation: rotate,
                           child: child,
+                          builder: (context, child) {
+                            final value = rotate.value;
+                            return Transform(
+                              transform: Matrix4.rotationY(value * 3.14159),
+                              alignment: Alignment.center,
+                              child: child,
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                  child: isSwipeCardFlipped
-                      ? _buildSwipeCardDetails(context, dish)
-                      : _buildSwipeCardSummary(dish),
+                      child: isSwipeCardFlipped
+                          ? _buildSwipeCardDetails(context, dish)
+                          : _buildSwipeCardSummary(dish),
+                    ),
+                    if (saveProgress > 0.01)
+                      IgnorePointer(
+                        child: Container(
+                          color: Colors.green.withValues(
+                            alpha: 0.25 * saveProgress,
+                          ),
+                        ),
+                      ),
+                    if (skipProgress > 0.01)
+                      IgnorePointer(
+                        child: Container(
+                          color: Colors.red.withValues(
+                            alpha: 0.25 * skipProgress,
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 28,
+                      left: 24,
+                      child: _buildSwipeStamp(
+                        icon: Icons.bookmark,
+                        color: Colors.greenAccent.shade400,
+                        opacity: saveProgress,
+                        angle: -0.2,
+                      ),
+                    ),
+                    Positioned(
+                      top: 28,
+                      right: 24,
+                      child: _buildSwipeStamp(
+                        icon: Icons.close,
+                        color: Colors.redAccent.shade200,
+                        opacity: skipProgress,
+                        angle: 0.2,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -197,13 +321,15 @@ class SwipePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
-                  children: const [
-                    Icon(Icons.info_outline, color: Colors.white, size: 18),
-                    SizedBox(width: 8),
+                  children: [
+                    const Icon(Icons.info_outline, color: Colors.white, size: 18),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Tippe zum Lesen oder streiche nach oben zum Ablehnen. Steiche nach unten zum Zurücksetzen.',
-                        style: TextStyle(color: Colors.white, fontSize: 14),
+                        swipeLeftToSkip
+                            ? 'Tippe für Details. Rechts: Merken • Oben/Links: Überspringen • Unten: Zurück'
+                            : 'Tippe für Details. Rechts: Merken • Oben: Überspringen • Unten: Zurück',
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
                       ),
                     ),
                   ],

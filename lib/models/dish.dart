@@ -6,6 +6,7 @@ class Dish {
     required this.imageUrl,
     this.localImagePath,
     this.tags = const [],
+    this.isSaved = false,
   });
 
   final String id;
@@ -14,6 +15,27 @@ class Dish {
   final String imageUrl;
   final String? localImagePath;
   final List<String> tags;
+  final bool isSaved;
+
+  Dish copyWith({
+    String? id,
+    String? title,
+    String? description,
+    String? imageUrl,
+    String? localImagePath,
+    List<String>? tags,
+    bool? isSaved,
+  }) {
+    return Dish(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      imageUrl: imageUrl ?? this.imageUrl,
+      localImagePath: localImagePath ?? this.localImagePath,
+      tags: tags ?? this.tags,
+      isSaved: isSaved ?? this.isSaved,
+    );
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -23,6 +45,7 @@ class Dish {
       'imageUrl': imageUrl,
       'localImagePath': localImagePath,
       'tags': tags,
+      'isSaved': isSaved,
     };
   }
 
@@ -33,7 +56,8 @@ class Dish {
       description: json['description'] as String,
       imageUrl: json['imageUrl'] as String,
       localImagePath: json['localImagePath'] as String?,
-      tags: List<String>.from(json['tags'] ?? [])
+      tags: List<String>.from(json['tags'] ?? []),
+      isSaved: json['isSaved'] is bool ? json['isSaved'] as bool : false,
     );
   }
 }
