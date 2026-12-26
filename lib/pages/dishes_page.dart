@@ -247,12 +247,6 @@ class _DishesPageState extends State<DishesPage> {
                       : const Color(0xFF3A3A40),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: theme.brightness == Brightness.light
-                          ? const Color(0xFF6B6B6B)
-                          : const Color(0xFF707078),
-                      width: 1.2,
-                    ),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(

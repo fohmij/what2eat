@@ -27,141 +27,257 @@ class SettingsPage extends StatelessWidget {
     return _buildSettingsTab(context);
   }
 
+  Widget _buildSectionHeader(BuildContext context, String title) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 10),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: isDark ? const Color(0xFF9A9AA8) : const Color(0xFF666670),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionCard(BuildContext context, List<Widget> children) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.07);
+
+    final spacedChildren = <Widget>[];
+    for (int i = 0; i < children.length; i++) {
+      if (i > 0) {
+        spacedChildren.add(
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            indent: 16,
+            endIndent: 16,
+            color: dividerColor,
+          ),
+        );
+      }
+      spacedChildren.add(children[i]);
+    }
+
+    return Material(
+      color: isDark ? const Color(0xFF252532) : const Color(0xFFF3F4F6),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: spacedChildren,
+      ),
+    );
+  }
+
   Widget _buildSettingsTab(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtitleColor =
+        isDark ? const Color(0xFF9A9AA8) : const Color(0xFF666670);
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
-          children: [
-            const Icon(Icons.palette),
-            const SizedBox(width: 16),
-            const Expanded(
-              child: Text(
-                'Theme',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-              ),
-            ),
-            PopupMenuButton<ThemeMode>(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? const Color.fromARGB(255, 200, 200, 200)
-                      : const Color.fromARGB(255, 74, 74, 74),
-                  width: 1,
-                ),
-              ),
-              initialValue: themeMode,
-              onSelected: onThemeModeChanged,
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  padding: const EdgeInsets.only(left: 12),
-                  value: ThemeMode.system,
-                  child: Row(
+        _buildSectionHeader(context, 'Allgemein'),
+        _buildSectionCard(context, [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const Icon(Icons.dark_mode_outlined),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (themeMode == ThemeMode.system)
-                        const Icon(Icons.check, size: 20)
-                      else
-                        const SizedBox(width: 20),
-                      const SizedBox(width: 12),
-                      const Text('System'),
+                      const Text(
+                        'Theme',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Darstellung der App festlegen',
+                        style: TextStyle(fontSize: 13, color: subtitleColor),
+                      ),
                     ],
                   ),
                 ),
-                PopupMenuItem(
-                  value: ThemeMode.light,
-                  child: Row(
-                    children: [
-                      if (themeMode == ThemeMode.light)
-                        const Icon(Icons.check, size: 20)
-                      else
-                        const SizedBox(width: 20),
-                      const SizedBox(width: 12),
-                      const Text('Hell'),
-                    ],
+                const SizedBox(width: 12),
+                PopupMenuButton<ThemeMode>(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isDark
+                          ? const Color.fromARGB(255, 74, 74, 74)
+                          : const Color.fromARGB(255, 200, 200, 200),
+                      width: 1,
+                    ),
                   ),
-                ),
-                PopupMenuItem(
-                  value: ThemeMode.dark,
-                  child: Row(
-                    children: [
-                      if (themeMode == ThemeMode.dark)
-                        const Icon(Icons.check, size: 20)
-                      else
-                        const SizedBox(width: 20),
-                      const SizedBox(width: 12),
-                      const Text('Dunkel'),
-                    ],
+                  initialValue: themeMode,
+                  onSelected: onThemeModeChanged,
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      padding: const EdgeInsets.only(left: 12),
+                      value: ThemeMode.system,
+                      child: Row(
+                        children: [
+                          if (themeMode == ThemeMode.system)
+                            const Icon(Icons.check, size: 20)
+                          else
+                            const SizedBox(width: 20),
+                          const SizedBox(width: 12),
+                          const Text('System'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: ThemeMode.light,
+                      child: Row(
+                        children: [
+                          if (themeMode == ThemeMode.light)
+                            const Icon(Icons.check, size: 20)
+                          else
+                            const SizedBox(width: 20),
+                          const SizedBox(width: 12),
+                          const Text('Hell'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: ThemeMode.dark,
+                      child: Row(
+                        children: [
+                          if (themeMode == ThemeMode.dark)
+                            const Icon(Icons.check, size: 20)
+                          else
+                            const SizedBox(width: 20),
+                          const SizedBox(width: 12),
+                          const Text('Dunkel'),
+                        ],
+                      ),
+                    ),
+                  ],
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF1E1E2A)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.black.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            themeMode == ThemeMode.system
+                                ? 'System'
+                                : themeMode == ThemeMode.light
+                                ? 'Hell'
+                                : 'Dunkel',
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.arrow_drop_down, size: 20),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Theme.of(
-                      context,
-                    ).dividerColor.withValues(alpha: 0.24),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        themeMode == ThemeMode.system
-                            ? 'System'
-                            : themeMode == ThemeMode.light
-                            ? 'Hell'
-                            : 'Dunkel',
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.arrow_drop_down),
-                    ],
-                  ),
-                ),
-              ),
             ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          secondary: const Icon(Icons.swipe_left_outlined),
-          title: const Text('Nach links wischen zum Überspringen'),
-          subtitle: const Text(
-            'Überspringt Gerichte beim Wischen nach links (zusätzlich zu nach oben)',
           ),
-          value: swipeLeftToSkip,
-          onChanged: onSwipeLeftToSkipChanged,
-        ),
-        ListTile(
-          leading: const Icon(Icons.backup_outlined),
-          title: const Text('Externes Backup'),
-          subtitle: const Text('Gerichte sichern oder wiederherstellen'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onBackup,
-        ),
-        ListTile(
-          leading: const Icon(Icons.info_outline),
-          title: const Text('Gerichte insgesamt'),
-          subtitle: Text('$dishCount Gerichte gespeichert'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.shuffle),
-          title: const Text('Swipe Fortschritt'),
-          subtitle: Text(
-            hasMoreCards
-                ? 'Aktuelles Gericht ${swipeIndex + 1} von $dishCount'
-                : 'Stapel vollständig geswiped',
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            secondary: const Icon(Icons.swipe_left_outlined),
+            title: const Text(
+              'Nach links wischen zum Überspringen',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Überspringt Gerichte beim Wischen nach links (zusätzlich zu nach oben)',
+              style: TextStyle(fontSize: 13, color: subtitleColor),
+            ),
+            value: swipeLeftToSkip,
+            onChanged: onSwipeLeftToSkipChanged,
           ),
-        ),
+        ]),
+        const SizedBox(height: 24),
+        _buildSectionHeader(context, 'Backup'),
+        _buildSectionCard(context, [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: const Text(
+              'Externes Backup',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Gerichte sichern oder wiederherstellen',
+              style: TextStyle(fontSize: 13, color: subtitleColor),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onBackup,
+          ),
+        ]),
+        const SizedBox(height: 24),
+        _buildSectionHeader(context, 'Übersicht'),
+        _buildSectionCard(context, [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            leading: const Icon(Icons.info_outline),
+            title: const Text(
+              'Gerichte insgesamt',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              '$dishCount Gerichte gespeichert',
+              style: TextStyle(fontSize: 13, color: subtitleColor),
+            ),
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            leading: const Icon(Icons.shuffle),
+            title: const Text(
+              'Swipe Fortschritt',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              hasMoreCards
+                  ? 'Aktuelles Gericht ${swipeIndex + 1} von $dishCount'
+                  : 'Stapel vollständig geswiped',
+              style: TextStyle(fontSize: 13, color: subtitleColor),
+            ),
+          ),
+        ]),
       ],
     );
   }
