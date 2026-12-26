@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
+import 'package:what2eat/pages/backup_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/theme/app_theme.dart';
 import 'package:path/path.dart' as p;
@@ -89,7 +90,46 @@ class _MetaHomePageState extends State<MetaHomePage> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _ready = _loadData();
+  }
+
+  late final Future<void> _ready;
+
+  Future<void> _openBackup() async {
+    await _ready;
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BackupPage(dishes: _dishes, onRestore: _restoreDishes),
+      ),
+    );
+  }
+
+  Future<void> _restoreDishes(List<Dish> restored) async {
+    final ids = restored.map((dish) => dish.id).toSet();
+    final merged = [...restored, ..._dishes.where((d) => !ids.contains(d.id))];
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      if (!await prefs.setStringList(
+        _storageKey,
+        merged.map((d) => jsonEncode(d.toJson())).toList(),
+      )) {
+        throw StateError('Backup konnte nicht gespeichert werden.');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {
+      _dishes
+        ..clear()
+        ..addAll(merged);
+      _activeTags.clear();
+      _dishSearchQuery = '';
+    });
+    _extractTags();
+    await _resetSwipeStack();
   }
 
   Future<void> _loadData() async {
@@ -961,6 +1001,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         },
       ),
       SettingsPage(
+        onBackup: _openBackup,
         themeMode: widget.themeMode,
         onThemeModeChanged: widget.onThemeModeChanged,
         dishCount: _dishes.length,

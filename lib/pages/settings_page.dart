@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 class SettingsPage extends StatelessWidget {
+  final VoidCallback onBackup;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final int dishCount;
@@ -9,6 +10,7 @@ class SettingsPage extends StatelessWidget {
 
   const SettingsPage({
     super.key,
+    required this.onBackup,
     required this.themeMode,
     required this.onThemeModeChanged,
     required this.dishCount,
@@ -125,6 +127,13 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+        ListTile(
+          leading: const Icon(Icons.backup_outlined),
+          title: const Text('Externes Backup'),
+          subtitle: const Text('Gerichte sichern oder wiederherstellen'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onBackup,
+        ),
         ListTile(
           leading: const Icon(Icons.info_outline),
           title: const Text('Gerichte insgesamt'),
