@@ -5,7 +5,6 @@ import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
-import 'package:what2eat/widgets/dish_description.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
@@ -216,28 +215,27 @@ void main() {
     expect(formatted, contains('-\n'));
   });
 
-  testWidgets('DishDescription with truncateToFit uses TextOverflow.ellipsis', (
+  testWidgets('HyphenatedText applies ellipsis when title exceeds maxLines', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            width: 220,
-            height: 60,
-            child: DishDescription(
-              description:
-                  'Sehr lange Beschreibung mit vielen Zutaten und Schritten, die definitiv nicht komplett auf die kleine Kartenrückseite passen wird.',
-              truncateToFit: true,
-              style: TextStyle(fontSize: 16),
+            width: 140,
+            child: HyphenatedText(
+              'Sehr langer Gerichtstitel mit vielen Wörtern für die Kartenrückseite',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
           ),
         ),
       ),
     );
 
-    final richText = tester.widget<Text>(find.byType(Text));
-    expect(richText.overflow, TextOverflow.ellipsis);
-    expect(richText.maxLines, isNotNull);
+    final textWidget = tester.widget<Text>(find.byType(Text));
+    expect(textWidget.maxLines, 2);
+    expect(textWidget.overflow, TextOverflow.ellipsis);
   });
 }

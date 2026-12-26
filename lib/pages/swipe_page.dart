@@ -428,10 +428,9 @@ class SwipePage extends StatelessWidget {
             flex: 8,
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: SizedBox.expand(
+              child: SingleChildScrollView(
                 child: DishDescription(
                   description: dish.description,
-                  truncateToFit: true,
                   style: const TextStyle(fontSize: 16),
                   emptyStyle: TextStyle(
                     fontSize: 16,
