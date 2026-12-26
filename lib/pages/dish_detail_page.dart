@@ -17,13 +17,13 @@ class DishDetailSheet extends StatefulWidget {
     required this.dish,
     required this.onConfirmDelete,
     required this.onDelete,
-    required this.onRemoveSaved,
+    required this.onToggleSaved,
   });
 
   final Dish dish;
   final Future<bool> Function(Dish) onConfirmDelete;
   final Future<void> Function(Dish) onDelete;
-  final Future<void> Function(Dish) onRemoveSaved;
+  final Future<void> Function(Dish, bool) onToggleSaved;
 
   @override
   State<DishDetailSheet> createState() => _DishDetailSheetState();
@@ -43,13 +43,17 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
     _sheetController.addListener(_closeIfDraggedDown);
   }
 
-  Future<void> _removeFromSaved() async {
-    if (!_isSaved) return;
-    await widget.onRemoveSaved(widget.dish);
+  Future<void> _setSaved(bool saved) async {
+    if (_isSaved == saved) return;
+    await widget.onToggleSaved(widget.dish, saved);
     if (!mounted) return;
-    setState(() => _isSaved = false);
+    setState(() => _isSaved = saved);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Aus „Gespeichert“ entfernt')),
+      SnackBar(
+        content: Text(
+          saved ? 'Unter „Gespeichert“ gemerkt' : 'Aus „Gespeichert“ entfernt',
+        ),
+      ),
     );
   }
 
@@ -187,7 +191,7 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                                 ActionChip(
                                   label: const Text('🔖 Gespeichert'),
                                   tooltip: 'Aus „Gespeichert“ entfernen',
-                                  onPressed: _removeFromSaved,
+                                  onPressed: () => _setSaved(false),
                                 ),
                               ...dish.tags.map((tag) => Chip(label: Text(tag))),
                             ],
@@ -202,7 +206,28 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                             style: theme.textTheme.bodyLarge,
                           ),
                         ],
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          child: _isSaved
+                              ? OutlinedButton.icon(
+                                  onPressed: _isDeleting
+                                      ? null
+                                      : () => _setSaved(false),
+                                  icon: const Icon(
+                                    Icons.bookmark_remove_outlined,
+                                  ),
+                                  label: const Text('Entspeichern'),
+                                )
+                              : FilledButton.tonalIcon(
+                                  onPressed: _isDeleting
+                                      ? null
+                                      : () => _setSaved(true),
+                                  icon: const Icon(Icons.bookmark_add_outlined),
+                                  label: const Text('Speichern'),
+                                ),
+                        ),
+                        const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(

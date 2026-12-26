@@ -141,7 +141,6 @@ class _DishesPageState extends State<DishesPage> {
         widget.activeTags.isNotEmpty ||
         trimmedSearchQuery.isNotEmpty;
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     return Stack(
       children: [
@@ -241,50 +240,82 @@ class _DishesPageState extends State<DishesPage> {
             ),
             if (widget.isSavedFilterActive)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Material(
+                  color: theme.brightness == Brightness.light
+                      ? const Color(0xFFEAEAEA)
+                      : const Color(0xFF3A3A40),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: theme.brightness == Brightness.light
+                          ? const Color(0xFF6B6B6B)
+                          : const Color(0xFF707078),
+                      width: 1.2,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _isSavedInfoVisible = !_isSavedInfoVisible;
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                size: 18,
+                                color: theme.brightness == Brightness.light
+                                    ? const Color(0xFF424242)
+                                    : const Color(0xFFE0E0E5),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Info',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.brightness == Brightness.light
+                                        ? const Color(0xFF363636)
+                                        : const Color(0xFFE8E8ED),
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                _isSavedInfoVisible
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20,
+                                color: theme.brightness == Brightness.light
+                                    ? const Color(0xFF555555)
+                                    : const Color(0xFFC8C8D0),
+                              ),
+                            ],
                           ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _isSavedInfoVisible = !_isSavedInfoVisible;
-                          });
-                        },
-                        icon: const Icon(Icons.info_outline, size: 18),
-                        label: const Text('Info'),
+                          if (_isSavedInfoVisible) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              _savedInfoText,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.brightness == Brightness.light
+                                    ? const Color(0xFF424242)
+                                    : const Color(0xFFD6D6DC),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (_isSavedInfoVisible)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(top: 6, bottom: 4),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: colors.outlineVariant,
-                          ),
-                        ),
-                        child: Text(
-                          _savedInfoText,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
               ),
             Expanded(

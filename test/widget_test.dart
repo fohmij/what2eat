@@ -128,10 +128,10 @@ void main() {
     expect(clearCalled, isTrue);
   });
 
-  testWidgets('DishDetailSheet removes saved tag on tap without deleting dish', (
+  testWidgets('DishDetailSheet toggles saved via Speichern/Entspeichern button and tag', (
     WidgetTester tester,
   ) async {
-    var removedSaved = false;
+    bool savedState = false;
     var deletedDish = false;
     final dish = Dish(
       id: '2',
@@ -139,7 +139,7 @@ void main() {
       description: 'Frisch',
       imageUrl: '',
       tags: const ['Gesund'],
-      isSaved: true,
+      isSaved: false,
     );
 
     await tester.pumpWidget(
@@ -149,19 +149,32 @@ void main() {
             dish: dish,
             onConfirmDelete: (_) async => false,
             onDelete: (_) async => deletedDish = true,
-            onRemoveSaved: (_) async => removedSaved = true,
+            onToggleSaved: (_, saved) async => savedState = saved,
           ),
         ),
       ),
     );
 
-    expect(find.text('🔖 Gespeichert'), findsOneWidget);
-    await tester.tap(find.text('🔖 Gespeichert'));
+    expect(find.text('🔖 Gespeichert'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Speichern'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
     await tester.pumpAndSettle();
 
-    expect(removedSaved, isTrue);
+    expect(savedState, isTrue);
+    expect(find.text('Entspeichern'), findsOneWidget);
+
+    await tester.tap(find.text('Entspeichern'));
+    await tester.pumpAndSettle();
+
+    expect(savedState, isFalse);
     expect(deletedDish, isFalse);
-    expect(find.text('🔖 Gespeichert'), findsNothing);
+    expect(find.text('Speichern'), findsOneWidget);
   });
 
   testWidgets('SettingsPage renders swipe-left-to-skip toggle', (

@@ -485,7 +485,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         dish: dish,
         onConfirmDelete: _confirmDelete,
         onDelete: _removeDish,
-        onRemoveSaved: (target) => _setDishSaved(target, false),
+        onToggleSaved: _setDishSaved,
       ),
     );
 
