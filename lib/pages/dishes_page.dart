@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/widgets/hyphenated_text.dart';
 
 class DishesPage extends StatefulWidget {
   final List<Dish> dishes;
@@ -242,9 +243,11 @@ class _DishesPageState extends State<DishesPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                 child: Material(
-                  color: theme.brightness == Brightness.light
-                      ? const Color(0xFFEAEAEA)
-                      : const Color(0xFF3A3A40),
+                  color: _isSavedInfoVisible
+                      ? (theme.brightness == Brightness.light
+                            ? const Color(0xFFEAEAEA)
+                            : const Color(0xFF3A3A40))
+                      : Colors.transparent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -434,7 +437,7 @@ class _DishesPageState extends State<DishesPage> {
                                       left: 12,
                                       bottom: 8,
                                     ),
-                                    child: Text(
+                                    child: HyphenatedText(
                                       dish.title,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,

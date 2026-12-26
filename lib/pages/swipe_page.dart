@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:what2eat/widgets/dish_description.dart';
+import 'package:what2eat/widgets/hyphenated_text.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -344,7 +345,7 @@ class SwipePage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: Text(
+                  child: HyphenatedText(
                     dish.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -409,8 +410,10 @@ class SwipePage extends StatelessWidget {
                   left: 16,
                   right: 16,
                   bottom: 16,
-                  child: Text(
+                  child: HyphenatedText(
                     dish.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -425,9 +428,10 @@ class SwipePage extends StatelessWidget {
             flex: 8,
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: SingleChildScrollView(
+              child: SizedBox.expand(
                 child: DishDescription(
                   description: dish.description,
+                  truncateToFit: true,
                   style: const TextStyle(fontSize: 16),
                   emptyStyle: TextStyle(
                     fontSize: 16,

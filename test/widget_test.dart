@@ -5,6 +5,8 @@ import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
+import 'package:what2eat/widgets/dish_description.dart';
+import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
   test('Dish JSON and backup preserve isSaved and stay backward compatible', () async {
@@ -202,5 +204,40 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pump();
     expect(toggledValue, isTrue);
+  });
+
+  test('HyphenatedText inserts hyphen for long words on narrow card width', () {
+    final formatted = HyphenatedText.formatWithHyphens(
+      text: 'Kartoffelauflauf',
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      maxWidth: 110,
+      maxLines: 2,
+    );
+    expect(formatted, contains('-\n'));
+  });
+
+  testWidgets('DishDescription with truncateToFit uses TextOverflow.ellipsis', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 220,
+            height: 60,
+            child: DishDescription(
+              description:
+                  'Sehr lange Beschreibung mit vielen Zutaten und Schritten, die definitiv nicht komplett auf die kleine Kartenrückseite passen wird.',
+              truncateToFit: true,
+              style: TextStyle(fontSize: 16),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final richText = tester.widget<Text>(find.byType(Text));
+    expect(richText.overflow, TextOverflow.ellipsis);
+    expect(richText.maxLines, isNotNull);
   });
 }

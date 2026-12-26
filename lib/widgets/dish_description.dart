@@ -10,11 +10,13 @@ class DishDescription extends StatefulWidget {
     required this.description,
     this.style,
     this.emptyStyle,
+    this.truncateToFit = false,
   });
 
   final String description;
   final TextStyle? style;
   final TextStyle? emptyStyle;
+  final bool truncateToFit;
 
   @override
   State<DishDescription> createState() => _DishDescriptionState();
@@ -121,6 +123,45 @@ class _DishDescriptionState extends State<DishDescription> {
     }
 
     final lines = _parseDescription(widget.description);
+
+    if (widget.truncateToFit) {
+      final combinedSpans = <InlineSpan>[];
+      for (var i = 0; i < lines.length; i++) {
+        if (i > 0) {
+          combinedSpans.add(const TextSpan(text: '\n'));
+        }
+        if (lines[i].isBullet) {
+          combinedSpans.add(const TextSpan(text: '• '));
+        }
+        combinedSpans.addAll(_formattedSpans(lines[i].text));
+      }
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final effectiveStyle = DefaultTextStyle.of(context).style.merge(
+            baseStyle,
+          );
+          final textScaler = MediaQuery.textScalerOf(context);
+          final linePainter = TextPainter(
+            text: TextSpan(text: 'Ag', style: effectiveStyle),
+            textDirection: Directionality.of(context),
+            textScaler: textScaler,
+            maxLines: 1,
+          )..layout();
+          final lineHeight = linePainter.height > 0 ? linePainter.height : 20.0;
+          final availableLines = constraints.hasBoundedHeight
+              ? (constraints.maxHeight / lineHeight).floor().clamp(1, 200)
+              : null;
+
+          return Text.rich(
+            TextSpan(style: baseStyle, children: combinedSpans),
+            maxLines: availableLines,
+            overflow: TextOverflow.ellipsis,
+          );
+        },
+      );
+    }
+
     final Widget descriptionBody;
     if (lines.length == 1 && !lines.first.isBullet) {
       descriptionBody = _formattedText(lines.first.text, baseStyle);

@@ -148,10 +148,10 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
     return DraggableScrollableSheet(
       controller: _sheetController,
       // Relative to the available height after the modal safe-area insets.
-      initialChildSize: 0.53,
+      initialChildSize: 0.95,
       // Below 25% height, the sheet dismisses itself (see listener above).
       minChildSize: 0.20,
-      maxChildSize: 0.90,
+      maxChildSize: 0.95,
       expand: false,
       snap: false,
       shouldCloseOnMinExtent: true,
