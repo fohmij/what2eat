@@ -183,7 +183,7 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
                               child: Text(
@@ -194,6 +194,10 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                             PopupMenuButton<String>(
                               enabled: !_isDeleting,
                               tooltip: 'Weitere Aktionen',
+                              padding: EdgeInsets.zero,
+                              style: const ButtonStyle(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                               icon: const Icon(Icons.more_vert),
                               onSelected: (value) {
                                 if (value == 'edit') {

@@ -175,6 +175,10 @@ void main() {
     expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
     expect(find.byIcon(Icons.bookmark), findsNothing);
 
+    final titleCenterY = tester.getCenter(find.text('Salat')).dy;
+    final menuIconCenterY = tester.getCenter(find.byIcon(Icons.more_vert)).dy;
+    expect(menuIconCenterY, closeTo(titleCenterY, 0.5));
+
     await tester.tap(find.byIcon(Icons.bookmark_border));
     await tester.pumpAndSettle();
 
