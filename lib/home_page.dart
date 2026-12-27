@@ -11,9 +11,12 @@ import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/backup_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
+import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/theme/app_theme.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+enum _DishMediaAction { gallery, camera, scanRecipe }
 
 class What2EatApp extends StatefulWidget {
   const What2EatApp({super.key});
@@ -89,6 +92,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
   bool _isAnimatingHorizontal = false;
   bool _swipeLeftToSkip = false;
   bool _isSavedFilterActive = false;
+  bool _isScanningRecipe = false;
   bool _isDishSearchVisible = false;
   String _dishSearchQuery = '';
   final Set<String> _activeTags = {};
@@ -383,6 +387,91 @@ class _MetaHomePageState extends State<MetaHomePage> {
       _selectedImagePath = savedImage.path;
       _imageUrlController.clear();
     });
+  }
+
+  Future<void> _scanRecipeDescription(
+    void Function(void Function()) setModalState,
+  ) async {
+    if (_isScanningRecipe) return;
+
+    final source = await showDialog<ImageSource>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rezept scannen'),
+        content: const Text(
+          'Wähle aus, ob du ein Rezept abfotografieren oder aus der Galerie auswählen möchtest.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton.icon(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Galerie'),
+          ),
+          FilledButton.icon(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(ImageSource.camera),
+            icon: const Icon(Icons.camera_alt_outlined),
+            label: const Text('Kamera'),
+          ),
+        ],
+      ),
+    );
+
+    if (source == null || !mounted) return;
+
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: 2400,
+      maxHeight: 2400,
+    );
+    if (picked == null || !mounted) return;
+
+    setModalState(() => _isScanningRecipe = true);
+    try {
+      final scannedText = await RecipeOcr.recognizeFromFile(picked.path);
+      if (!mounted) return;
+      if (scannedText.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kein Text auf dem Foto erkannt.')),
+        );
+        return;
+      }
+
+      setModalState(() {
+        final updated = RecipeOcr.appendDescription(
+          _descriptionController.text,
+          scannedText,
+        );
+        _descriptionController.text = updated;
+        _descriptionController.selection = TextSelection.collapsed(
+          offset: updated.length,
+        );
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rezepttext zur Beschreibung hinzugefügt'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Texterkennung fehlgeschlagen. Bitte versuche es erneut.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setModalState(() => _isScanningRecipe = false);
+      }
+    }
   }
 
   void _prepareDishForm([Dish? dish]) {
@@ -965,9 +1054,17 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                PopupMenuButton<ImageSource>(
-                  onSelected: (source) {
-                    _pickImage(source, setModalState);
+                PopupMenuButton<_DishMediaAction>(
+                  enabled: !_isScanningRecipe,
+                  onSelected: (action) {
+                    switch (action) {
+                      case _DishMediaAction.gallery:
+                        _pickImage(ImageSource.gallery, setModalState);
+                      case _DishMediaAction.camera:
+                        _pickImage(ImageSource.camera, setModalState);
+                      case _DishMediaAction.scanRecipe:
+                        _scanRecipeDescription(setModalState);
+                    }
                   },
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -977,23 +1074,37 @@ class _MetaHomePageState extends State<MetaHomePage> {
                     ),
                   ),
                   itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: ImageSource.gallery,
+                    const PopupMenuItem(
+                      value: _DishMediaAction.gallery,
                       child: Row(
-                        children: const [
+                        children: [
                           Icon(Icons.photo_library, color: Colors.grey),
                           SizedBox(width: 12),
                           Text('Galerie'),
                         ],
                       ),
                     ),
-                    PopupMenuItem(
-                      value: ImageSource.camera,
+                    const PopupMenuItem(
+                      value: _DishMediaAction.camera,
                       child: Row(
-                        children: const [
+                        children: [
                           Icon(Icons.camera_alt, color: Colors.grey),
                           SizedBox(width: 12),
                           Text('Kamera'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: _DishMediaAction.scanRecipe,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.document_scanner_outlined,
+                            color: Colors.grey,
+                          ),
+                          SizedBox(width: 12),
+                          Text('Rezept scannen'),
                         ],
                       ),
                     ),
@@ -1005,15 +1116,27 @@ class _MetaHomePageState extends State<MetaHomePage> {
                           ? const Color.fromARGB(255, 202, 202, 202)
                           : const Color.fromARGB(255, 65, 65, 65),
                     ),
-                    child: IconButton(
-                      onPressed: null,
-                      icon: const Icon(
-                        Icons.add_a_photo_outlined,
-                        color: Colors.white,
-                      ),
-                      color: Colors.grey,
-                      highlightColor: Colors.green,
-                    ),
+                    child: _isScanningRecipe
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          )
+                        : IconButton(
+                            onPressed: null,
+                            icon: const Icon(
+                              Icons.add_a_photo_outlined,
+                              color: Colors.white,
+                            ),
+                            color: Colors.grey,
+                            highlightColor: Colors.green,
+                          ),
                   ),
                 ),
                 const SizedBox(width: 10),

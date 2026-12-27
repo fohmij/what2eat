@@ -7,6 +7,7 @@ import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/planner_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
+import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
@@ -322,5 +323,20 @@ void main() {
     final textWidget = tester.widget<Text>(find.byType(Text));
     expect(textWidget.maxLines, 2);
     expect(textWidget.overflow, TextOverflow.ellipsis);
+  });
+
+  test('RecipeOcr formats blocks and appends to existing description', () {
+    final formatted = RecipeOcr.formatRecognizedBlocks([
+      '  200g Nudeln \n  1 Dose Tomaten  ',
+      '   ',
+      'Alles 15 Minuten kochen.',
+    ]);
+    expect(formatted, '200g Nudeln\n1 Dose Tomaten\n\nAlles 15 Minuten kochen.');
+
+    expect(RecipeOcr.appendDescription('', formatted), formatted);
+    expect(
+      RecipeOcr.appendDescription('Zutaten:', formatted),
+      'Zutaten:\n\n200g Nudeln\n1 Dose Tomaten\n\nAlles 15 Minuten kochen.',
+    );
   });
 }
