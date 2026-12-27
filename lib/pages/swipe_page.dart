@@ -21,6 +21,7 @@ class SwipePage extends StatelessWidget {
   final Function({bool animate}) onRejectSwipe;
   final ValueChanged<Dish> onSaveSwipe;
   final VoidCallback onSkipLeftSwipe;
+  final Future<void> Function(Dish) onScheduleDish;
   final VoidCallback onPreviousDish;
   final VoidCallback onFlipCard;
   final Function(double) onVerticalDragUpdate;
@@ -48,6 +49,7 @@ class SwipePage extends StatelessWidget {
     required this.onRejectSwipe,
     required this.onSaveSwipe,
     required this.onSkipLeftSwipe,
+    required this.onScheduleDish,
     required this.onPreviousDish,
     required this.onFlipCard,
     required this.onVerticalDragUpdate,
@@ -426,18 +428,33 @@ class SwipePage extends StatelessWidget {
           ),
           Expanded(
             flex: 8,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: SingleChildScrollView(
-                child: DishDescription(
-                  description: dish.description,
-                  style: const TextStyle(fontSize: 16),
-                  emptyStyle: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey.shade600,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: SingleChildScrollView(
+                      child: DishDescription(
+                        description: dish.description,
+                        style: const TextStyle(fontSize: 16),
+                        emptyStyle: TextStyle(
+                          fontSize: 16,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => onScheduleDish(dish),
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: const Text('Einplanen'),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

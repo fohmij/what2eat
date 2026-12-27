@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:what2eat/dish_backup.dart';
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/meal_plan.dart';
 
 Future<void> _checkPhoto(Uint8List data) async {
   final codec = await ui.instantiateImageCodec(data, targetWidth: 32);
@@ -45,9 +46,15 @@ Future<Uint8List?> _download(String url) async {
 }
 
 class BackupPage extends StatefulWidget {
-  const BackupPage({super.key, required this.dishes, required this.onRestore});
+  const BackupPage({
+    super.key,
+    required this.dishes,
+    required this.mealPlan,
+    required this.onRestore,
+  });
   final List<Dish> dishes;
-  final Future<void> Function(List<Dish>) onRestore;
+  final MealPlanMap mealPlan;
+  final Future<void> Function(List<Dish>, MealPlanMap) onRestore;
 
   @override
   State<BackupPage> createState() => _BackupPageState();
@@ -97,7 +104,11 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<String?> _export() async {
-    final backup = await DishBackup.collect(widget.dishes, _download);
+    final backup = await DishBackup.collect(
+      widget.dishes,
+      _download,
+      mealPlan: widget.mealPlan,
+    );
     if (backup.linksOnly > 0 &&
         !await _confirm(
           'Webbilder fehlen',

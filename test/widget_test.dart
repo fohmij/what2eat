@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:what2eat/dish_backup.dart';
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
+import 'package:what2eat/pages/planner_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
-  test('Dish JSON and backup preserve isSaved and stay backward compatible', () async {
+  test('Dish JSON and backup preserve isSaved, mealPlan, and backward compatibility', () async {
     final legacyDish = Dish.fromJson({
       'id': 'legacy-1',
       'title': 'Altes Gericht',
@@ -19,12 +21,19 @@ void main() {
     expect(legacyDish.isSaved, isFalse);
 
     final savedDish = legacyDish.copyWith(id: 'saved-1', isSaved: true);
-    final backup = await DishBackup.collect([legacyDish, savedDish], (_) async => null);
+    final backup = await DishBackup.collect(
+      [legacyDish, savedDish],
+      (_) async => null,
+      mealPlan: const {
+        '2026-12-27': ['saved-1', 'legacy-1'],
+      },
+    );
     final decoded = DishBackup.decode(backup.encode());
 
     expect(decoded.dishes.length, 2);
     expect(decoded.dishes[0].isSaved, isFalse);
     expect(decoded.dishes[1].isSaved, isTrue);
+    expect(decoded.mealPlan['2026-12-27'], ['saved-1', 'legacy-1']);
   });
 
   testWidgets('DishesPage shows disabled saved chip when empty, info hint on tap, and clear button', (
@@ -129,10 +138,11 @@ void main() {
     expect(clearCalled, isTrue);
   });
 
-  testWidgets('DishDetailSheet toggles saved via Speichern/Entspeichern button and tag', (
+  testWidgets('DishDetailSheet toggles saved via Speichern/Entspeichern button and triggers Einplanen', (
     WidgetTester tester,
   ) async {
     bool savedState = false;
+    var scheduledCalled = false;
     var deletedDish = false;
     final dish = Dish(
       id: '2',
@@ -151,6 +161,7 @@ void main() {
             onConfirmDelete: (_) async => false,
             onDelete: (_) async => deletedDish = true,
             onToggleSaved: (_, saved) async => savedState = saved,
+            onScheduleDish: (_) async => scheduledCalled = true,
           ),
         ),
       ),
@@ -170,12 +181,63 @@ void main() {
     expect(savedState, isTrue);
     expect(find.text('Entspeichern'), findsOneWidget);
 
+    await tester.tap(find.text('Einplanen'));
+    await tester.pump();
+    expect(scheduledCalled, isTrue);
+
     await tester.tap(find.text('Entspeichern'));
     await tester.pumpAndSettle();
 
     expect(savedState, isFalse);
     expect(deletedDish, isFalse);
     expect(find.text('Speichern'), findsOneWidget);
+  });
+
+  testWidgets('PlannerPage switches between week and month view and shows planned dishes', (
+    WidgetTester tester,
+  ) async {
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final dish = Dish(
+      id: 'd1',
+      title: 'Pasta al Pomodoro',
+      description: 'Tomaten',
+      imageUrl: '',
+    );
+    String? removedDishId;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlannerPage(
+            dishes: [dish],
+            mealPlan: {
+              MealPlanUtils.dateKey(today): ['d1'],
+            },
+            onAddDishToDate: (_, __) async {},
+            onRemoveDishFromDate: (id, _) async => removedDishId = id,
+            onOpenDishDetail: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Woche'), findsOneWidget);
+    expect(find.text('Monat'), findsOneWidget);
+
+    await tester.tap(find.text('Monat'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Pasta al Pomodoro'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Pasta al Pomodoro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pasta al Pomodoro'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    expect(removedDishId, 'd1');
   });
 
   testWidgets('SettingsPage renders swipe-left-to-skip toggle', (

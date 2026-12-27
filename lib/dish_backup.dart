@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/meal_plan.dart';
 
 const maxBackupBytes = 100 * 1024 * 1024;
 const maxPhotoBytes = 16 * 1024 * 1024;
@@ -15,10 +16,11 @@ class BackupError implements Exception {
 }
 
 class DishBackup {
-  DishBackup._(this.dishes, this._photos);
+  DishBackup._(this.dishes, this._photos, this.mealPlan);
 
   final List<Dish> dishes;
   final Map<String, Uint8List> _photos;
+  final MealPlanMap mealPlan;
 
   int get linksOnly => dishes
       .where((d) => d.imageUrl.isNotEmpty && !_photos.containsKey(d.id))
@@ -26,8 +28,9 @@ class DishBackup {
 
   static Future<DishBackup> collect(
     List<Dish> dishes,
-    Future<Uint8List?> Function(String) download,
-  ) async {
+    Future<Uint8List?> Function(String) download, {
+    MealPlanMap mealPlan = const {},
+  }) async {
     final photos = <String, Uint8List>{};
     var total = 0;
     for (final dish in dishes) {
@@ -51,7 +54,11 @@ class DishBackup {
         photos[dish.id] = bytes;
       }
     }
-    return DishBackup._(dishes, photos);
+    return DishBackup._(
+      dishes,
+      photos,
+      MealPlanUtils.decodeFromDynamic(mealPlan),
+    );
   }
 
   Uint8List encode() {
@@ -73,7 +80,11 @@ class DishBackup {
       }
       rows.add(row);
     }
-    final manifest = utf8.encode(jsonEncode({'what2eat': 1, 'dishes': rows}));
+    final payload = <String, dynamic>{'what2eat': 1, 'dishes': rows};
+    if (mealPlan.isNotEmpty) {
+      payload['mealPlan'] = mealPlan;
+    }
+    final manifest = utf8.encode(jsonEncode(payload));
     if (manifest.length > _manifestLimit) {
       throw const BackupError('Zu viele Textdaten für ein Backup.');
     }
@@ -137,13 +148,14 @@ class DishBackup {
     if (dishes.isEmpty || zip.length != photos.length + 1) {
       throw const FormatException();
     }
-    return DishBackup._(dishes, photos);
+    final mealPlan = MealPlanUtils.decodeFromDynamic(doc['mealPlan']);
+    return DishBackup._(dishes, photos, mealPlan);
   }
 
   // Never extract archive paths. Only commit after every image is ready.
   Future<void> restore(
     Directory root,
-    Future<void> Function(List<Dish>) commit,
+    Future<void> Function(List<Dish>, MealPlanMap) commit,
   ) async {
     final folder = await root.createTemp('restore-');
     try {
@@ -160,7 +172,7 @@ class DishBackup {
           Dish.fromJson({...dish.toJson(), 'localImagePath': file.path}),
         );
       }
-      await commit(restored);
+      await commit(restored, mealPlan);
     } catch (_) {
       await folder.delete(recursive: true);
       rethrow;

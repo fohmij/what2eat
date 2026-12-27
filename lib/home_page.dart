@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:what2eat/pages/dishes_page.dart';
+import 'package:what2eat/pages/planner_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/backup_page.dart';
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/theme/app_theme.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -62,9 +64,11 @@ class MetaHomePage extends StatefulWidget {
 class _MetaHomePageState extends State<MetaHomePage> {
   static const String _storageKey = 'saved_dishes';
   static const String _swipeLeftToSkipKey = 'swipe_left_to_skip';
+  static const String _mealPlanStorageKey = 'meal_plan_v1';
 
   final ImagePicker _picker = ImagePicker();
   final List<Dish> _dishes = [];
+  MealPlanMap _mealPlan = {};
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final TextEditingController _tagController = TextEditingController();
@@ -105,14 +109,65 @@ class _MetaHomePageState extends State<MetaHomePage> {
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => BackupPage(dishes: _dishes, onRestore: _restoreDishes),
+        builder: (_) => BackupPage(
+          dishes: _dishes,
+          mealPlan: _mealPlan,
+          onRestore: _restoreDishes,
+        ),
       ),
     );
   }
 
-  Future<void> _restoreDishes(List<Dish> restored) async {
+  Future<void> _openSettings() async {
+    await _ready;
+    if (!mounted) return;
+    var currentThemeMode = widget.themeMode;
+    var currentSwipeLeftToSkip = _swipeLeftToSkip;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (routeContext) => StatefulBuilder(
+          builder: (context, setRouteState) {
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text(
+                  'Einstellungen',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
+                ),
+                surfaceTintColor:
+                    Theme.of(context).brightness == Brightness.light
+                    ? const Color.fromARGB(255, 210, 214, 211)
+                    : const Color.fromARGB(255, 50, 50, 60),
+              ),
+              body: SettingsPage(
+                onBackup: _openBackup,
+                themeMode: currentThemeMode,
+                onThemeModeChanged: (mode) {
+                  setRouteState(() => currentThemeMode = mode);
+                  widget.onThemeModeChanged(mode);
+                },
+                swipeLeftToSkip: currentSwipeLeftToSkip,
+                onSwipeLeftToSkipChanged: (value) {
+                  setRouteState(() => currentSwipeLeftToSkip = value);
+                  _setSwipeLeftToSkip(value);
+                },
+                dishCount: _dishes.length,
+                swipeIndex: _swipeIndex,
+                hasMoreCards: _swipeIndex < _dishes.length,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _restoreDishes(
+    List<Dish> restored,
+    MealPlanMap restoredPlan,
+  ) async {
     final ids = restored.map((dish) => dish.id).toSet();
     final merged = [...restored, ..._dishes.where((d) => !ids.contains(d.id))];
+    final mergedPlan = MealPlanUtils.mergePlans(_mealPlan, restoredPlan);
     final prefs = await SharedPreferences.getInstance();
     try {
       if (!await prefs.setStringList(
@@ -121,6 +176,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
       )) {
         throw StateError('Backup konnte nicht gespeichert werden.');
       }
+      await prefs.setString(
+        _mealPlanStorageKey,
+        MealPlanUtils.encodeToString(mergedPlan),
+      );
     } catch (_) {
       await prefs.reload();
       rethrow;
@@ -130,6 +189,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
       _dishes
         ..clear()
         ..addAll(merged);
+      _mealPlan = mergedPlan;
       _activeTags.clear();
       _isSavedFilterActive = false;
       _dishSearchQuery = '';
@@ -148,7 +208,76 @@ class _MetaHomePageState extends State<MetaHomePage> {
     if (!mounted) return;
     setState(() {
       _swipeLeftToSkip = prefs.getBool(_swipeLeftToSkipKey) ?? false;
+      _mealPlan = MealPlanUtils.decodeFromString(
+        prefs.getString(_mealPlanStorageKey),
+      );
     });
+  }
+
+  Future<void> _saveMealPlan() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _mealPlanStorageKey,
+      MealPlanUtils.encodeToString(_mealPlan),
+    );
+  }
+
+  Future<void> _addDishToDate(Dish dish, DateTime date) async {
+    final key = MealPlanUtils.dateKey(date);
+    final current = List<String>.from(_mealPlan[key] ?? const []);
+    final alreadyPlanned = current.contains(dish.id);
+
+    if (!alreadyPlanned) {
+      current.add(dish.id);
+      setState(() {
+        _mealPlan = {..._mealPlan, key: current};
+      });
+      await _saveMealPlan();
+    }
+
+    if (!mounted) return;
+    final formattedDate = MealPlanUtils.formatShortDate(date);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          alreadyPlanned
+              ? '„${dish.title}“ ist bereits für $formattedDate eingeplant'
+              : '„${dish.title}“ für $formattedDate eingeplant',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _removeDishFromDate(String dishId, DateTime date) async {
+    final key = MealPlanUtils.dateKey(date);
+    final current = List<String>.from(_mealPlan[key] ?? const []);
+    if (!current.remove(dishId)) return;
+
+    setState(() {
+      final updated = Map<String, List<String>>.from(_mealPlan);
+      if (current.isEmpty) {
+        updated.remove(key);
+      } else {
+        updated[key] = current;
+      }
+      _mealPlan = updated;
+    });
+    await _saveMealPlan();
+  }
+
+  Future<void> _scheduleDishWithPicker(Dish dish) async {
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: today.subtract(const Duration(days: 365)),
+      lastDate: today.add(const Duration(days: 365 * 2)),
+      helpText: 'Datum für „${dish.title}“ wählen',
+      cancelText: 'Abbrechen',
+      confirmText: 'Einplanen',
+    );
+    if (picked == null || !mounted) return;
+    await _addDishToDate(dish, picked);
   }
 
   Future<void> _setSwipeLeftToSkip(bool value) async {
@@ -387,8 +516,23 @@ class _MetaHomePageState extends State<MetaHomePage> {
   }
 
   Future<void> _removeDish(Dish dish) async {
+    var mealPlanChanged = false;
+    final updatedPlan = <String, List<String>>{};
+    for (final entry in _mealPlan.entries) {
+      final filtered = entry.value.where((id) => id != dish.id).toList();
+      if (filtered.length != entry.value.length) {
+        mealPlanChanged = true;
+      }
+      if (filtered.isNotEmpty) {
+        updatedPlan[entry.key] = filtered;
+      }
+    }
+
     setState(() {
       _dishes.removeWhere((d) => d.id == dish.id);
+      if (mealPlanChanged) {
+        _mealPlan = updatedPlan;
+      }
       if (!_dishes.any((d) => d.isSaved)) {
         _isSavedFilterActive = false;
       }
@@ -401,6 +545,9 @@ class _MetaHomePageState extends State<MetaHomePage> {
       );
     });
     await _saveDishes();
+    if (mealPlanChanged) {
+      await _saveMealPlan();
+    }
     if (!mounted) return;
 
     ScaffoldMessenger.of(
@@ -486,6 +633,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onConfirmDelete: _confirmDelete,
         onDelete: _removeDish,
         onToggleSaved: _setDishSaved,
+        onScheduleDish: _scheduleDishWithPicker,
       ),
     );
 
@@ -955,14 +1103,14 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   label: 'Gerichte',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
+                  icon: Icon(Icons.calendar_month_outlined),
                   selectedIcon: Icon(
-                    Icons.settings,
+                    Icons.calendar_month,
                     color: isLight
                         ? Theme.of(context).colorScheme.primary.withGreen(100)
                         : Colors.white,
                   ),
-                  label: 'Einstellungen',
+                  label: 'Planer',
                 ),
               ],
               selectedIndex: _selectedIndex == 2 ? 1 : 0,
@@ -1126,6 +1274,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onRejectSwipe: _rejectSwipe,
         onSaveSwipe: _saveSwipe,
         onSkipLeftSwipe: _skipLeftSwipe,
+        onScheduleDish: _scheduleDishWithPicker,
         onPreviousDish: () {
           setState(() {
             if (_swipeIndex > 0) {
@@ -1190,19 +1339,16 @@ class _MetaHomePageState extends State<MetaHomePage> {
           });
         },
       ),
-      SettingsPage(
-        onBackup: _openBackup,
-        themeMode: widget.themeMode,
-        onThemeModeChanged: widget.onThemeModeChanged,
-        swipeLeftToSkip: _swipeLeftToSkip,
-        onSwipeLeftToSkipChanged: _setSwipeLeftToSkip,
-        dishCount: _dishes.length,
-        swipeIndex: _swipeIndex,
-        hasMoreCards: _swipeIndex < _dishes.length,
+      PlannerPage(
+        dishes: _dishes,
+        mealPlan: _mealPlan,
+        onAddDishToDate: _addDishToDate,
+        onRemoveDishFromDate: _removeDishFromDate,
+        onOpenDishDetail: _showDishDetail,
       ),
     ];
 
-    final titles = ['Gerichte', 'Swipen', 'Einstellungen'];
+    final titles = ['Gerichte', 'Swipen', 'Planer'];
 
     return Scaffold(
       appBar: AppBar(
@@ -1236,7 +1382,16 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   ),
                 ),
               ]
-            : null,
+            : [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8.0),
+                  child: IconButton(
+                    tooltip: 'Einstellungen',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: _openSettings,
+                  ),
+                ),
+              ],
         flexibleSpace: Row(
           children: [
             Expanded(

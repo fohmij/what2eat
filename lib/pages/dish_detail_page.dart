@@ -18,12 +18,14 @@ class DishDetailSheet extends StatefulWidget {
     required this.onConfirmDelete,
     required this.onDelete,
     required this.onToggleSaved,
+    required this.onScheduleDish,
   });
 
   final Dish dish;
   final Future<bool> Function(Dish) onConfirmDelete;
   final Future<void> Function(Dish) onDelete;
   final Future<void> Function(Dish, bool) onToggleSaved;
+  final Future<void> Function(Dish) onScheduleDish;
 
   @override
   State<DishDetailSheet> createState() => _DishDetailSheetState();
@@ -207,25 +209,42 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                           ),
                         ],
                         const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: _isSaved
-                              ? OutlinedButton.icon(
-                                  onPressed: _isDeleting
-                                      ? null
-                                      : () => _setSaved(false),
-                                  icon: const Icon(
-                                    Icons.bookmark_remove_outlined,
-                                  ),
-                                  label: const Text('Entspeichern'),
-                                )
-                              : FilledButton.tonalIcon(
-                                  onPressed: _isDeleting
-                                      ? null
-                                      : () => _setSaved(true),
-                                  icon: const Icon(Icons.bookmark_add_outlined),
-                                  label: const Text('Speichern'),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _isSaved
+                                  ? OutlinedButton.icon(
+                                      onPressed: _isDeleting
+                                          ? null
+                                          : () => _setSaved(false),
+                                      icon: const Icon(
+                                        Icons.bookmark_remove_outlined,
+                                      ),
+                                      label: const Text('Entspeichern'),
+                                    )
+                                  : FilledButton.tonalIcon(
+                                      onPressed: _isDeleting
+                                          ? null
+                                          : () => _setSaved(true),
+                                      icon: const Icon(
+                                        Icons.bookmark_add_outlined,
+                                      ),
+                                      label: const Text('Speichern'),
+                                    ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: _isDeleting
+                                    ? null
+                                    : () => widget.onScheduleDish(dish),
+                                icon: const Icon(
+                                  Icons.calendar_today_outlined,
                                 ),
+                                label: const Text('Einplanen'),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                         Row(

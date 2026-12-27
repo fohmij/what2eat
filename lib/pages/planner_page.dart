@@ -1,0 +1,691 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/meal_plan.dart';
+
+enum PlannerViewMode { week, month }
+
+class PlannerPage extends StatefulWidget {
+  const PlannerPage({
+    super.key,
+    required this.dishes,
+    required this.mealPlan,
+    required this.onAddDishToDate,
+    required this.onRemoveDishFromDate,
+    required this.onOpenDishDetail,
+  });
+
+  final List<Dish> dishes;
+  final MealPlanMap mealPlan;
+  final Future<void> Function(Dish dish, DateTime date) onAddDishToDate;
+  final Future<void> Function(String dishId, DateTime date)
+  onRemoveDishFromDate;
+  final ValueChanged<Dish> onOpenDishDetail;
+
+  @override
+  State<PlannerPage> createState() => _PlannerPageState();
+}
+
+class _PlannerPageState extends State<PlannerPage> {
+  PlannerViewMode _viewMode = PlannerViewMode.week;
+  late DateTime _selectedDate;
+  late DateTime _focusedWeekStart;
+  late DateTime _focusedMonth;
+
+  @override
+  void initState() {
+    super.initState();
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    _selectedDate = today;
+    _focusedWeekStart = MealPlanUtils.weekStart(today);
+    _focusedMonth = DateTime(today.year, today.month, 1);
+  }
+
+  List<Dish> _dishesForDate(DateTime date) {
+    final ids = widget.mealPlan[MealPlanUtils.dateKey(date)] ?? const [];
+    if (ids.isEmpty) return const [];
+    final byId = {for (final dish in widget.dishes) dish.id: dish};
+    return ids.map((id) => byId[id]).whereType<Dish>().toList();
+  }
+
+  void _jumpToToday() {
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    setState(() {
+      _selectedDate = today;
+      _focusedWeekStart = MealPlanUtils.weekStart(today);
+      _focusedMonth = DateTime(today.year, today.month, 1);
+    });
+  }
+
+  Future<void> _pickDishForDate(DateTime date) async {
+    if (widget.dishes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Füge zuerst ein Gericht hinzu, um es einzuplanen.'),
+        ),
+      );
+      return;
+    }
+
+    final existingIds =
+        (widget.mealPlan[MealPlanUtils.dateKey(date)] ?? const []).toSet();
+    final selected = await showModalBottomSheet<Dish>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final trimmed = query.trim().toLowerCase();
+            final filtered = trimmed.isEmpty
+                ? widget.dishes
+                : widget.dishes.where((dish) {
+                    final haystack = [
+                      dish.title,
+                      dish.description,
+                      ...dish.tags,
+                    ].join(' ').toLowerCase();
+                    return haystack.contains(trimmed);
+                  }).toList();
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              expand: false,
+              builder: (context, scrollController) {
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 8),
+                      child: Container(
+                        width: 44,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant.withAlpha(120),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Gericht für ${MealPlanUtils.formatShortDate(date)}',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          hintText: 'Gericht suchen...',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                        onChanged: (value) =>
+                            setModalState(() => query = value),
+                      ),
+                    ),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                              child: Text('Keine passenden Gerichte gefunden.'),
+                            )
+                          : ListView.builder(
+                              controller: scrollController,
+                              itemCount: filtered.length,
+                              itemBuilder: (context, index) {
+                                final dish = filtered[index];
+                                final alreadyPlanned = existingIds.contains(
+                                  dish.id,
+                                );
+                                return ListTile(
+                                  leading: _buildDishThumbnail(context, dish),
+                                  title: Text(
+                                    dish.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: dish.tags.isNotEmpty
+                                      ? Text(
+                                          dish.tags.join(' • '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        )
+                                      : null,
+                                  trailing: alreadyPlanned
+                                      ? Icon(
+                                          Icons.check_circle,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                        )
+                                      : const Icon(Icons.add),
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop(dish),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    if (selected != null && mounted) {
+      await widget.onAddDishToDate(selected, date);
+    }
+  }
+
+  Widget _buildDishThumbnail(BuildContext context, Dish dish) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Widget fallback() => Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF333344) : const Color(0xFFE5E7EB),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(Icons.restaurant, size: 22),
+    );
+
+    if (dish.localImagePath != null && File(dish.localImagePath!).existsSync()) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.file(
+          File(dish.localImagePath!),
+          width: 44,
+          height: 44,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback(),
+        ),
+      );
+    }
+    if (dish.imageUrl.trim().isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.network(
+          dish.imageUrl,
+          width: 44,
+          height: 44,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback(),
+        ),
+      );
+    }
+    return fallback();
+  }
+
+  Widget _buildDayCard(BuildContext context, DateTime date) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final isToday = MealPlanUtils.isSameDay(date, today);
+    final plannedDishes = _dishesForDate(date);
+    final cardColor = isDark
+        ? const Color(0xFF252532)
+        : const Color(0xFFF3F4F6);
+    final mutedColor = isDark
+        ? const Color(0xFF9A9AA8)
+        : const Color(0xFF666670);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: cardColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: isToday
+              ? BorderSide(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.7),
+                  width: 1.4,
+                )
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+            child: Row(
+              children: [
+                Text(
+                  MealPlanUtils.formatFullDayHeader(date),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: isToday ? theme.colorScheme.primary : null,
+                  ),
+                ),
+                if (isToday) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Heute',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Gericht einplanen',
+                  icon: const Icon(Icons.add_circle_outline, size: 22),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _pickDishForDate(date),
+                ),
+              ],
+            ),
+          ),
+          if (plannedDishes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Text(
+                'Noch nichts geplant',
+                style: TextStyle(fontSize: 13, color: mutedColor),
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (int i = 0; i < plannedDishes.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 0.8,
+                      indent: 16,
+                      endIndent: 16,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.07),
+                    ),
+                  ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
+                    leading: _buildDishThumbnail(context, plannedDishes[i]),
+                    title: Text(
+                      plannedDishes[i].title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: plannedDishes[i].tags.isNotEmpty
+                        ? Text(
+                            plannedDishes[i].tags.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: mutedColor),
+                          )
+                        : null,
+                    trailing: IconButton(
+                      tooltip: 'Aus Plan entfernen',
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => widget.onRemoveDishFromDate(
+                        plannedDishes[i].id,
+                        date,
+                      ),
+                    ),
+                    onTap: () => widget.onOpenDishDetail(plannedDishes[i]),
+                  ),
+                ],
+              ],
+            ),
+        ],
+      ),
+      ),
+    );
+  }
+
+  Widget _buildWeekView(BuildContext context) {
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final currentWeekStart = MealPlanUtils.weekStart(today);
+    final isCurrentWeek = MealPlanUtils.isSameDay(
+      _focusedWeekStart,
+      currentWeekStart,
+    );
+    final weekEnd = _focusedWeekStart.add(const Duration(days: 6));
+    final kw = MealPlanUtils.isoWeekNumber(_focusedWeekStart);
+    final days = List.generate(
+      7,
+      (index) => _focusedWeekStart.add(Duration(days: index)),
+    );
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Vorherige Woche',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () {
+                  setState(() {
+                    _focusedWeekStart = _focusedWeekStart.subtract(
+                      const Duration(days: 7),
+                    );
+                  });
+                },
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      'KW $kw • ${MealPlanUtils.formatDayMonth(_focusedWeekStart)} – ${MealPlanUtils.formatDayMonth(weekEnd)}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (!isCurrentWeek)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: _jumpToToday,
+                        child: const Text('Zur aktuellen Woche'),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Nächste Woche',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () {
+                  setState(() {
+                    _focusedWeekStart = _focusedWeekStart.add(
+                      const Duration(days: 7),
+                    );
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            children: days.map((day) => _buildDayCard(context, day)).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMonthView(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final isCurrentMonth =
+        _focusedMonth.year == today.year && _focusedMonth.month == today.month;
+
+    final firstOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
+    final daysInMonth = DateTime(
+      _focusedMonth.year,
+      _focusedMonth.month + 1,
+      0,
+    ).day;
+    final leadingEmpty = firstOfMonth.weekday - 1; // Monday = 0
+    final totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
+
+    final cardColor = isDark
+        ? const Color(0xFF252532)
+        : const Color(0xFFF3F4F6);
+    final mutedColor = isDark
+        ? const Color(0xFF9A9AA8)
+        : const Color(0xFF666670);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Vorheriger Monat',
+              icon: const Icon(Icons.chevron_left),
+              onPressed: () {
+                setState(() {
+                  _focusedMonth = DateTime(
+                    _focusedMonth.year,
+                    _focusedMonth.month - 1,
+                    1,
+                  );
+                });
+              },
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    MealPlanUtils.formatMonthYear(_focusedMonth),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (!isCurrentMonth)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _jumpToToday,
+                      child: const Text('Zum aktuellen Monat'),
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Nächster Monat',
+              icon: const Icon(Icons.chevron_right),
+              onPressed: () {
+                setState(() {
+                  _focusedMonth = DateTime(
+                    _focusedMonth.year,
+                    _focusedMonth.month + 1,
+                    1,
+                  );
+                });
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: MealPlanUtils.weekdayShortNames
+                    .map(
+                      (dayName) => Expanded(
+                        child: Text(
+                          dayName,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: mutedColor,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 8),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: totalCells,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                  childAspectRatio: 1,
+                ),
+                itemBuilder: (context, index) {
+                  final dayNumber = index - leadingEmpty + 1;
+                  if (dayNumber < 1 || dayNumber > daysInMonth) {
+                    return const SizedBox.shrink();
+                  }
+                  final cellDate = DateTime(
+                    _focusedMonth.year,
+                    _focusedMonth.month,
+                    dayNumber,
+                  );
+                  final isSelected = MealPlanUtils.isSameDay(
+                    cellDate,
+                    _selectedDate,
+                  );
+                  final isToday = MealPlanUtils.isSameDay(cellDate, today);
+                  final count = _dishesForDate(cellDate).length;
+
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      setState(() {
+                        _selectedDate = cellDate;
+                        _focusedWeekStart = MealPlanUtils.weekStart(cellDate);
+                      });
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? theme.colorScheme.primary
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: !isSelected && isToday
+                            ? Border.all(
+                                color: theme.colorScheme.primary,
+                                width: 1.4,
+                              )
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$dayNumber',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: isSelected || isToday
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? theme.colorScheme.onPrimary
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          if (count > 0)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? theme.colorScheme.onPrimary
+                                    : theme.colorScheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            )
+                          else
+                            const SizedBox(height: 6),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _buildDayCard(context, _selectedDate),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<PlannerViewMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment<PlannerViewMode>(
+                  value: PlannerViewMode.week,
+                  label: Text('Woche'),
+                  icon: Icon(Icons.view_week_outlined, size: 18),
+                ),
+                ButtonSegment<PlannerViewMode>(
+                  value: PlannerViewMode.month,
+                  label: Text('Monat'),
+                  icon: Icon(Icons.calendar_month_outlined, size: 18),
+                ),
+              ],
+              selected: {_viewMode},
+              onSelectionChanged: (selection) {
+                setState(() {
+                  _viewMode = selection.first;
+                });
+              },
+            ),
+          ),
+        ),
+        Expanded(
+          child: _viewMode == PlannerViewMode.week
+              ? _buildWeekView(context)
+              : _buildMonthView(context),
+        ),
+      ],
+    );
+  }
+}
