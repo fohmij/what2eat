@@ -74,6 +74,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
   final ImagePicker _picker = ImagePicker();
   final List<Dish> _dishes = [];
+  final List<String> _swipeOrder = [];
   MealPlanMap _mealPlan = {};
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -1484,13 +1485,71 @@ class _MetaHomePageState extends State<MetaHomePage> {
     );
   }
 
+  List<Dish> _orderedDishesForSwipe() {
+    if (_swipeOrder.isEmpty) return _dishes;
+    final byId = {for (final dish in _dishes) dish.id: dish};
+    final ordered = <Dish>[];
+    final seen = <String>{};
+    for (final id in _swipeOrder) {
+      final dish = byId[id];
+      if (dish != null && seen.add(id)) {
+        ordered.add(dish);
+      }
+    }
+    for (final dish in _dishes) {
+      if (seen.add(dish.id)) {
+        ordered.add(dish);
+      }
+    }
+    return ordered;
+  }
+
+  void _shuffleSwipeDishes(List<Dish> currentFiltered) {
+    if (_dishes.length < 2) return;
+    final currentTopId =
+        currentFiltered.isNotEmpty && _swipeIndex < currentFiltered.length
+        ? currentFiltered[_swipeIndex].id
+        : null;
+    final ids = _dishes.map((d) => d.id).toList();
+    final filteredIds = currentFiltered.map((d) => d.id).toSet();
+
+    for (var attempt = 0; attempt < 5; attempt++) {
+      ids.shuffle();
+      final nextFirst = ids.firstWhere(
+        (id) => filteredIds.contains(id),
+        orElse: () => ids.first,
+      );
+      if (currentTopId == null || nextFirst != currentTopId) {
+        break;
+      }
+    }
+
+    setState(() {
+      _swipeOrder
+        ..clear()
+        ..addAll(ids);
+      _swipeIndex = 0;
+      _isSwipeCardFlipped = false;
+      _swipeVerticalOffset = 0;
+      _swipeHorizontalOffset = 0;
+      _isRejecting = false;
+      _isAnimatingHorizontal = false;
+    });
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Stapel durchgemischt')));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final swipeSource = _orderedDishesForSwipe();
     final filteredDishes = _activeTags.isEmpty
-        ? _dishes
-        : _dishes.where((dish) {
+        ? swipeSource
+        : swipeSource.where((dish) {
             return _activeTags.every((tag) => dish.tags.contains(tag));
           }).toList();
+    final savedCount = _dishes.where((dish) => dish.isSaved).length;
 
     final pages = <Widget>[
       DishesPage(
@@ -1505,11 +1564,6 @@ class _MetaHomePageState extends State<MetaHomePage> {
         allTags: _allTags,
         activeTags: _activeTags,
         isSavedFilterActive: _isSavedFilterActive,
-        onSavedFilterToggled: () {
-          setState(() {
-            _isSavedFilterActive = !_isSavedFilterActive;
-          });
-        },
         onClearSavedDishes: _confirmAndClearSavedDishes,
         onSearchChanged: (value) {
           setState(() {
@@ -1525,7 +1579,6 @@ class _MetaHomePageState extends State<MetaHomePage> {
           setState(() {
             if (tag == '__clear__') {
               _activeTags.clear();
-              _isSavedFilterActive = false;
               return;
             }
 
@@ -1652,6 +1705,32 @@ class _MetaHomePageState extends State<MetaHomePage> {
         centerTitle: false,
         actions: _selectedIndex == 0
             ? [
+                IconButton(
+                  tooltip: _isSavedFilterActive
+                      ? 'Alle Gerichte anzeigen'
+                      : 'Gespeicherte Gerichte ($savedCount)',
+                  onPressed: savedCount > 0
+                      ? () {
+                          setState(() {
+                            _isSavedFilterActive = !_isSavedFilterActive;
+                          });
+                        }
+                      : null,
+                  icon: Badge.count(
+                    count: savedCount,
+                    isLabelVisible: savedCount > 0,
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    textColor: Theme.of(context).colorScheme.onPrimary,
+                    child: Icon(
+                      _isSavedFilterActive
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                      color: _isSavedFilterActive
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8.0),
                   child: IconButton(
@@ -1673,6 +1752,14 @@ class _MetaHomePageState extends State<MetaHomePage> {
                 ),
               ]
             : [
+                if (_selectedIndex == 1)
+                  IconButton(
+                    tooltip: 'Stapel durchmischen',
+                    icon: const Icon(Icons.shuffle),
+                    onPressed: filteredDishes.length > 1
+                        ? () => _shuffleSwipeDishes(filteredDishes)
+                        : null,
+                  ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8.0),
                   child: IconButton(

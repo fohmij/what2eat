@@ -15,7 +15,6 @@ class DishesPage extends StatefulWidget {
   final Set<String> activeTags;
   final ValueChanged<String> onTagToggled;
   final bool isSavedFilterActive;
-  final VoidCallback onSavedFilterToggled;
   final VoidCallback onClearSavedDishes;
   final bool isSearchVisible;
   final String searchQuery;
@@ -34,7 +33,6 @@ class DishesPage extends StatefulWidget {
     required this.activeTags,
     required this.onTagToggled,
     required this.isSavedFilterActive,
-    required this.onSavedFilterToggled,
     required this.onClearSavedDishes,
     required this.isSearchVisible,
     required this.searchQuery,
@@ -48,7 +46,7 @@ class DishesPage extends StatefulWidget {
 
 class _DishesPageState extends State<DishesPage> {
   static const String _savedInfoText =
-      'Einzelne Gerichte kannst du durch Antippen des Tags ‚Gespeichert‘ in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
+      'Einzelne Gerichte kannst du über das Lesezeichen-Symbol in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -184,8 +182,7 @@ class _DishesPageState extends State<DishesPage> {
                   const SizedBox(width: 4),
                   FilterChip(
                     label: const Text('Alle'),
-                    selected:
-                        !widget.isSavedFilterActive && widget.activeTags.isEmpty,
+                    selected: widget.activeTags.isEmpty,
                     showCheckmark: false,
                     side: BorderSide.none,
                     shape: RoundedRectangleBorder(
@@ -194,28 +191,6 @@ class _DishesPageState extends State<DishesPage> {
                     onSelected: (_) {
                       widget.onTagToggled('__clear__');
                     },
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    label: Text(
-                      '🔖 Gespeichert ($savedCount)',
-                      style: hasSavedDishes
-                          ? null
-                          : TextStyle(
-                              color: theme.disabledColor,
-                            ),
-                    ),
-                    selected: hasSavedDishes && widget.isSavedFilterActive,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    onSelected: hasSavedDishes
-                        ? (_) => widget.onSavedFilterToggled()
-                        : null,
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),

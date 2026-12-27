@@ -11,8 +11,8 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 - 📋 Add your own dishes (with image, tags, search & description)
 - 📸 Scan recipes from camera or gallery via **Google ML Kit** text recognition and append directly to the dish description
 - 🔗 Import recipes directly from **URLs** (`schema.org/Recipe` JSON-LD & OpenGraph fallback) via the top-right import button in the description box (auto-fills empty title, image & formatted description with ingredients, steps, and source link)
-- 🔄 Swipe-based decision system (swipe up or optionally left to skip, swipe right to bookmark with Tinder-style animations)
-- 🔖 Save & unsave favorite picks via swipe right or directly in dish details, filterable with the permanent **Gespeichert** tag (combinable with tags & search, or clear all via **Gespeicherte Liste leeren**)
+- 🔄 Swipe-based decision system (swipe up or optionally left to skip, swipe right to bookmark with Tinder-style animations, plus an AppBar shuffle button to randomize the swipe stack)
+- 🔖 Save & unsave favorite picks via swipe right or the bookmark icon in dish details, filterable via the bookmark button with count badge next to Search in the Dishes AppBar (combinable with tags & search, or clear all via **Gespeicherte Liste leeren**)
 - 📅 Weekly & monthly meal planner: schedule dishes directly from dish details, the back of swipe cards, or inside the Planner tab (multiple dishes per day supported)
 - ❤️ Flip cards to view more details
 - ♻️ Reset the stack anytime & go back to previous dishes
@@ -23,8 +23,8 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 
 ## 📱 Screens
 
-- **Dishes**: Overview of all saved meals with hyphenated card titles, search, tags, permanent `🔖 Gespeichert` filter, and full-height dish details (image bookmark overlay, title overflow menu for edit/delete, and full-width schedule button)  
-- **Swipe**: Interactive decision-making via swipe gestures (bookmark right, skip up / optional left, previous down) and scheduling from the card back  
+- **Dishes**: Overview of all saved meals with hyphenated card titles, AppBar bookmark filter & search, tags, and full-height dish details (image bookmark overlay, title overflow menu for edit/delete, and full-width schedule button)  
+- **Swipe**: Interactive decision-making via swipe gestures (bookmark right, skip up / optional left, previous down), AppBar shuffle button, and scheduling from the card back  
 - **Planer**: Weekly and monthly calendar view to plan and manage meals per day  
 - **Settings** *(top-right gear icon on Swipe & Planer)*: Grouped settings cards for theme selection, swipe-left-to-skip toggle, backup/restore, and app stats  
 

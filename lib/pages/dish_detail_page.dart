@@ -238,20 +238,14 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                             ),
                           ],
                         ),
-                        if (_isSaved || dish.tags.isNotEmpty) ...[
+                        if (dish.tags.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 8,
                             runSpacing: 4,
-                            children: [
-                              if (_isSaved)
-                                ActionChip(
-                                  label: const Text('🔖 Gespeichert'),
-                                  tooltip: 'Aus „Gespeichert“ entfernen',
-                                  onPressed: () => _setSaved(false),
-                                ),
-                              ...dish.tags.map((tag) => Chip(label: Text(tag))),
-                            ],
+                            children: dish.tags
+                                .map((tag) => Chip(label: Text(tag)))
+                                .toList(),
                           ),
                         ],
                         const SizedBox(height: 16),

@@ -38,7 +38,7 @@ void main() {
     expect(decoded.mealPlan['2026-12-27'], ['saved-1', 'legacy-1']);
   });
 
-  testWidgets('DishesPage shows disabled saved chip when empty, info hint on tap, and clear button', (
+  testWidgets('DishesPage filters saved dishes without saved tag chip, shows info hint on tap, and clear button', (
     WidgetTester tester,
   ) async {
     final unsaved = Dish(
@@ -57,7 +57,7 @@ void main() {
       isSaved: true,
     );
 
-    // 1. Empty saved state -> chip disabled
+    // 1. Saved filter inactive -> no saved chip, no Info button
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -72,7 +72,6 @@ void main() {
             activeTags: const {},
             onTagToggled: (_) {},
             isSavedFilterActive: false,
-            onSavedFilterToggled: () {},
             onClearSavedDishes: () {},
             isSearchVisible: false,
             searchQuery: '',
@@ -83,10 +82,7 @@ void main() {
       ),
     );
 
-    final disabledChip = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, '🔖 Gespeichert (0)'),
-    );
-    expect(disabledChip.onSelected, isNull);
+    expect(find.textContaining('Gespeichert'), findsNothing);
     expect(find.text('Info'), findsNothing);
 
     // 2. Active saved filter -> info button visible, hint only after tap, clear button present
@@ -105,7 +101,6 @@ void main() {
             activeTags: const {},
             onTagToggled: (_) {},
             isSavedFilterActive: true,
-            onSavedFilterToggled: () {},
             onClearSavedDishes: () => clearCalled = true,
             isSearchVisible: false,
             searchQuery: '',
@@ -116,12 +111,11 @@ void main() {
       ),
     );
 
-    expect(find.text('🔖 Gespeichert (1)'), findsOneWidget);
     expect(find.text('Salat'), findsOneWidget);
     expect(find.text('Pasta'), findsNothing);
 
     const hintText =
-        'Einzelne Gerichte kannst du durch Antippen des Tags ‚Gespeichert‘ in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
+        'Einzelne Gerichte kannst du über das Lesezeichen-Symbol in den Gerichtsdetails entfernen. Über den Button am Listenende kannst du alle gespeicherten Gerichte gleichzeitig entfernen.';
     expect(find.text(hintText), findsNothing);
 
     await tester.tap(find.text('Info'));
