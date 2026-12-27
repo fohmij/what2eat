@@ -8,6 +8,7 @@ import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/planner_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
@@ -337,6 +338,74 @@ void main() {
     expect(
       RecipeOcr.appendDescription('Zutaten:', formatted),
       'Zutaten:\n\n200g Nudeln\n1 Dose Tomaten\n\nAlles 15 Minuten kochen.',
+    );
+  });
+
+  test('RecipeUrlImporter parses schema.org JSON-LD and formats description', () {
+    const html = '''
+      <html>
+        <head>
+          <script type="application/ld+json">
+          {
+            "@context": "https://schema.org",
+            "@graph": [
+              {
+                "@type": "Recipe",
+                "name": "K&uuml;rbis-Suppe",
+                "image": ["https://example.com/suppe.jpg"],
+                "recipeIngredient": ["1 Hokkaido K&uuml;rbis", "500 ml Br&uuml;he"],
+                "recipeInstructions": [
+                  {"@type": "HowToStep", "text": "K&uuml;rbis w&uuml;rfeln."},
+                  {"@type": "HowToStep", "text": "20 Minuten kochen &amp; p&uuml;rieren."}
+                ]
+              }
+            ]
+          }
+          </script>
+        </head>
+      </html>
+    ''';
+
+    final recipe = RecipeUrlImporter.parseHtml(
+      html,
+      'https://example.com/kuerbis-suppe',
+    );
+    expect(recipe.title, 'Kürbis-Suppe');
+    expect(recipe.imageUrl, 'https://example.com/suppe.jpg');
+    expect(recipe.ingredients, ['1 Hokkaido Kürbis', '500 ml Brühe']);
+    expect(recipe.instructions, [
+      'Kürbis würfeln.',
+      '20 Minuten kochen & pürieren.',
+    ]);
+
+    final description = recipe.formatDescription();
+    expect(description, contains('*Zutaten*'));
+    expect(description, contains('- 1 Hokkaido Kürbis'));
+    expect(description, contains('*Zubereitung*'));
+    expect(description, contains('1. Kürbis würfeln.'));
+    expect(description, contains('Quelle: https://example.com/kuerbis-suppe'));
+  });
+
+  test('RecipeUrlImporter falls back to OpenGraph metadata when no JSON-LD exists', () {
+    const html = '''
+      <html>
+        <head>
+          <meta property="og:title" content="Omas Pfannkuchen" />
+          <meta property="og:image" content="https://example.com/pfannkuchen.jpg" />
+          <meta property="og:description" content="Schnell und fluffig." />
+        </head>
+      </html>
+    ''';
+
+    final recipe = RecipeUrlImporter.parseHtml(
+      html,
+      'https://example.com/pfannkuchen',
+    );
+    expect(recipe.title, 'Omas Pfannkuchen');
+    expect(recipe.imageUrl, 'https://example.com/pfannkuchen.jpg');
+    expect(
+      recipe.formatDescription(),
+      'Schnell und fluffig.\n\nQuelle: https://example.com/pfannkuchen',
     );
   });
 }

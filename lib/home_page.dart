@@ -12,11 +12,14 @@ import 'package:what2eat/pages/backup_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/theme/app_theme.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 enum _DishMediaAction { gallery, camera, scanRecipe }
+
+enum _DescriptionImportAction { scanRecipe, importFromUrl }
 
 class What2EatApp extends StatefulWidget {
   const What2EatApp({super.key});
@@ -93,6 +96,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
   bool _swipeLeftToSkip = false;
   bool _isSavedFilterActive = false;
   bool _isScanningRecipe = false;
+  bool _isImportingRecipeUrl = false;
   bool _isDishSearchVisible = false;
   String _dishSearchQuery = '';
   final Set<String> _activeTags = {};
@@ -470,6 +474,94 @@ class _MetaHomePageState extends State<MetaHomePage> {
     } finally {
       if (mounted) {
         setModalState(() => _isScanningRecipe = false);
+      }
+    }
+  }
+
+  Future<void> _importRecipeFromUrl(
+    void Function(void Function()) setModalState,
+  ) async {
+    if (_isImportingRecipeUrl || _isScanningRecipe) return;
+
+    final controller = TextEditingController();
+    final rawUrl = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rezept aus URL importieren'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            hintText: 'https://...',
+            labelText: 'Rezept-URL',
+            prefixIcon: Icon(Icons.link),
+          ),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Importieren'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (rawUrl == null || rawUrl.trim().isEmpty || !mounted) return;
+
+    setModalState(() => _isImportingRecipeUrl = true);
+    try {
+      final imported = await RecipeUrlImporter.fetchFromUrl(rawUrl);
+      if (!mounted) return;
+
+      setModalState(() {
+        if (_titleController.text.trim().isEmpty &&
+            imported.title != null &&
+            imported.title!.trim().isNotEmpty) {
+          _titleController.text = imported.title!.trim();
+        }
+        if (_selectedImagePath == null &&
+            _imageUrlController.text.trim().isEmpty &&
+            imported.imageUrl != null &&
+            imported.imageUrl!.trim().isNotEmpty) {
+          _imageUrlController.text = imported.imageUrl!.trim();
+        }
+
+        final updatedDescription = RecipeOcr.appendDescription(
+          _descriptionController.text,
+          imported.formatDescription(),
+        );
+        _descriptionController.text = updatedDescription;
+        _descriptionController.selection = TextSelection.collapsed(
+          offset: updatedDescription.length,
+        );
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rezept aus URL importiert')),
+      );
+    } on RecipeImportException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rezept konnte nicht aus der URL geladen werden.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setModalState(() => _isImportingRecipeUrl = false);
       }
     }
   }
@@ -1143,15 +1235,90 @@ class _MetaHomePageState extends State<MetaHomePage> {
               ],
             ),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _descriptionController,
-              decoration: const InputDecoration(
-                labelText: 'Beschreibung (optional)',
-                border: OutlineInputBorder(),
-                alignLabelWithHint: true,
-              ),
-              minLines: 4,
-              maxLines: 10,
+            Stack(
+              children: [
+                TextFormField(
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Beschreibung (optional)',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                    contentPadding: EdgeInsets.fromLTRB(12, 12, 48, 12),
+                  ),
+                  minLines: 4,
+                  maxLines: 10,
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: PopupMenuButton<_DescriptionImportAction>(
+                    tooltip: 'Rezept importieren',
+                    enabled: !_isScanningRecipe && !_isImportingRecipeUrl,
+                    onSelected: (action) {
+                      switch (action) {
+                        case _DescriptionImportAction.scanRecipe:
+                          _scanRecipeDescription(setModalState);
+                        case _DescriptionImportAction.importFromUrl:
+                          _importRecipeFromUrl(setModalState);
+                      }
+                    },
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isDark ? AppTheme.grey600 : AppTheme.grey200,
+                        width: 1,
+                      ),
+                    ),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: _DescriptionImportAction.scanRecipe,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.document_scanner_outlined,
+                              color: Colors.grey,
+                            ),
+                            SizedBox(width: 12),
+                            Text('Rezept scannen (Foto)'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _DescriptionImportAction.importFromUrl,
+                        child: Row(
+                          children: [
+                            Icon(Icons.link, color: Colors.grey),
+                            SizedBox(width: 12),
+                            Text('Aus URL importieren'),
+                          ],
+                        ),
+                      ),
+                    ],
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF2E2E3D)
+                            : const Color(0xFFECEEF1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: (_isScanningRecipe || _isImportingRecipeUrl)
+                          ? const Padding(
+                              padding: EdgeInsets.all(9),
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              Icons.post_add,
+                              size: 20,
+                              color: isDark
+                                  ? const Color(0xFFD8D8E4)
+                                  : const Color(0xFF424242),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 24),
             Container(
