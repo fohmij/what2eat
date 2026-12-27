@@ -182,7 +182,58 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(dish.title, style: theme.textTheme.headlineSmall),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                dish.title,
+                                style: theme.textTheme.headlineSmall,
+                              ),
+                            ),
+                            PopupMenuButton<String>(
+                              enabled: !_isDeleting,
+                              tooltip: 'Weitere Aktionen',
+                              icon: const Icon(Icons.more_vert),
+                              onSelected: (value) {
+                                if (value == 'edit') {
+                                  Navigator.of(sheetContext)
+                                      .pop(DishDetailResult.edit);
+                                } else if (value == 'delete') {
+                                  _deleteDish();
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem<String>(
+                                  value: 'edit',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.edit_outlined),
+                                      SizedBox(width: 12),
+                                      Text('Bearbeiten'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem<String>(
+                                  value: 'delete',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.delete_outline,
+                                        color: colors.error,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        'Löschen',
+                                        style: TextStyle(color: colors.error),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                         if (_isSaved || dish.tags.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Wrap(
@@ -200,7 +251,36 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                           ),
                         ],
                         const SizedBox(height: 16),
-                        _dishImage(sheetContext),
+                        Stack(
+                          children: [
+                            _dishImage(sheetContext),
+                            Positioned(
+                              top: 10,
+                              right: 10,
+                              child: Material(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(12),
+                                clipBehavior: Clip.antiAlias,
+                                child: IconButton(
+                                  onPressed: _isDeleting
+                                      ? null
+                                      : () => _setSaved(!_isSaved),
+                                  tooltip: _isSaved
+                                      ? 'Aus „Gespeichert“ entfernen'
+                                      : 'Speichern',
+                                  icon: Icon(
+                                    _isSaved
+                                        ? Icons.bookmark
+                                        : Icons.bookmark_border,
+                                    color: _isSaved
+                                        ? colors.primary
+                                        : Colors.black87,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         if (dish.description.trim().isNotEmpty) ...[
                           const SizedBox(height: 22),
                           DishDescription(
@@ -209,69 +289,17 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                           ),
                         ],
                         const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _isSaved
-                                  ? OutlinedButton.icon(
-                                      onPressed: _isDeleting
-                                          ? null
-                                          : () => _setSaved(false),
-                                      icon: const Icon(
-                                        Icons.bookmark_remove_outlined,
-                                      ),
-                                      label: const Text('Entspeichern'),
-                                    )
-                                  : FilledButton.tonalIcon(
-                                      onPressed: _isDeleting
-                                          ? null
-                                          : () => _setSaved(true),
-                                      icon: const Icon(
-                                        Icons.bookmark_add_outlined,
-                                      ),
-                                      label: const Text('Speichern'),
-                                    ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _isDeleting
+                                ? null
+                                : () => widget.onScheduleDish(dish),
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.tonalIcon(
-                                onPressed: _isDeleting
-                                    ? null
-                                    : () => widget.onScheduleDish(dish),
-                                icon: const Icon(
-                                  Icons.calendar_today_outlined,
-                                ),
-                                label: const Text('Einplanen'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: colors.error,
-                                  foregroundColor: colors.onError,
-                                ),
-                                onPressed: _isDeleting ? null : _deleteDish,
-                                icon: const Icon(Icons.delete_outline),
-                                label: const Text('Löschen'),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _isDeleting
-                                    ? null
-                                    : () => Navigator.of(sheetContext)
-                                        .pop(DishDetailResult.edit),
-                                icon: const Icon(Icons.edit_outlined),
-                                label: const Text('Bearbeiten'),
-                              ),
-                            ),
-                          ],
+                            label: const Text('Einplanen'),
+                          ),
                         ),
                       ],
                     ),

@@ -138,11 +138,12 @@ void main() {
     expect(clearCalled, isTrue);
   });
 
-  testWidgets('DishDetailSheet toggles saved via Speichern/Entspeichern button and triggers Einplanen', (
+  testWidgets('DishDetailSheet toggles bookmark icon, triggers Einplanen, and opens overflow menu for Bearbeiten/Löschen', (
     WidgetTester tester,
   ) async {
     bool savedState = false;
     var scheduledCalled = false;
+    var confirmDeleteCalled = false;
     var deletedDish = false;
     final dish = Dish(
       id: '2',
@@ -158,7 +159,10 @@ void main() {
         home: Scaffold(
           body: DishDetailSheet(
             dish: dish,
-            onConfirmDelete: (_) async => false,
+            onConfirmDelete: (_) async {
+              confirmDeleteCalled = true;
+              return false;
+            },
             onDelete: (_) async => deletedDish = true,
             onToggleSaved: (_, saved) async => savedState = saved,
             onScheduleDish: (_) async => scheduledCalled = true,
@@ -168,29 +172,44 @@ void main() {
     );
 
     expect(find.text('🔖 Gespeichert'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('Speichern'),
-      150,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Speichern'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Speichern'));
+    expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.bookmark_border));
     await tester.pumpAndSettle();
 
     expect(savedState, isTrue);
-    expect(find.text('Entspeichern'), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark_border), findsNothing);
 
+    await tester.scrollUntilVisible(
+      find.text('Einplanen'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Einplanen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Einplanen'));
     await tester.pump();
     expect(scheduledCalled, isTrue);
 
-    await tester.tap(find.text('Entspeichern'));
+    await tester.tap(find.byIcon(Icons.bookmark));
     await tester.pumpAndSettle();
 
     expect(savedState, isFalse);
+    expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bearbeiten'), findsOneWidget);
+    expect(find.text('Löschen'), findsOneWidget);
+
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+
+    expect(confirmDeleteCalled, isTrue);
     expect(deletedDish, isFalse);
-    expect(find.text('Speichern'), findsOneWidget);
   });
 
   testWidgets('PlannerPage switches between week and month view and shows planned dishes', (
