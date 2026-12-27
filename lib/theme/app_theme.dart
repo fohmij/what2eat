@@ -31,19 +31,21 @@ class AppTheme {
 
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      side: const BorderSide(
-        color: Color.fromARGB(255, 200, 200, 200),
-        width: 1,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+      side: BorderSide.none,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       labelStyle: const TextStyle(
-        fontWeight: FontWeight.bold,
-        color: Color.fromARGB(255, 41, 95, 44),
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF2D3135),
         fontSize: 13,
       ),
-
-      backgroundColor: Colors.transparent,
-      selectedColor: Color.fromARGB(255, 0, 255, 8).withAlpha(70),
+      secondaryLabelStyle: const TextStyle(
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF246B29),
+        fontSize: 13,
+      ),
+      backgroundColor: const Color(0xFFECEEF1),
+      disabledColor: const Color(0xFFF4F5F7),
+      selectedColor: const Color(0xFF4BB050).withValues(alpha: 0.20),
       checkmarkColor: Colors.white,
     ),
 
@@ -95,15 +97,21 @@ class AppTheme {
 
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      side: const BorderSide(color: Color.fromARGB(255, 49, 49, 49), width: 1),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+      side: BorderSide.none,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       labelStyle: const TextStyle(
-        fontWeight: FontWeight.bold,
-        color: Colors.white,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFFD8D8E4),
         fontSize: 13,
       ),
-      backgroundColor: Colors.transparent,
-      selectedColor: Color.fromARGB(40, 100, 255, 0),
+      secondaryLabelStyle: const TextStyle(
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF8CE691),
+        fontSize: 13,
+      ),
+      backgroundColor: const Color(0xFF252532),
+      disabledColor: const Color(0xFF1E1E2A),
+      selectedColor: const Color(0xFF4CAF50).withValues(alpha: 0.26),
       checkmarkColor: Colors.white,
     ),
 

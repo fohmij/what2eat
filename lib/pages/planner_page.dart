@@ -649,36 +649,109 @@ class _PlannerPageState extends State<PlannerPage> {
     );
   }
 
+  Widget _buildViewModeToggle(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final trackColor = isDark
+        ? const Color(0xFF252532)
+        : const Color(0xFFECEEF1);
+    final activePillColor = isDark
+        ? theme.colorScheme.primary.withValues(alpha: 0.26)
+        : Colors.white;
+    final activeContentColor = isDark
+        ? const Color(0xFF8CE691)
+        : const Color(0xFF246B29);
+    final inactiveContentColor = isDark
+        ? const Color(0xFF9A9AA8)
+        : const Color(0xFF666670);
+
+    Widget buildOption({
+      required PlannerViewMode mode,
+      required String label,
+      required IconData icon,
+    }) {
+      final isSelected = _viewMode == mode;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_viewMode != mode) {
+              setState(() => _viewMode = mode);
+            }
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            decoration: BoxDecoration(
+              color: isSelected ? activePillColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: isSelected && !isDark
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.07),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: isSelected ? activeContentColor : inactiveContentColor,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? activeContentColor
+                        : inactiveContentColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          buildOption(
+            mode: PlannerViewMode.week,
+            label: 'Woche',
+            icon: Icons.view_week_outlined,
+          ),
+          buildOption(
+            mode: PlannerViewMode.month,
+            label: 'Monat',
+            icon: Icons.calendar_month_outlined,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<PlannerViewMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment<PlannerViewMode>(
-                  value: PlannerViewMode.week,
-                  label: Text('Woche'),
-                  icon: Icon(Icons.view_week_outlined, size: 18),
-                ),
-                ButtonSegment<PlannerViewMode>(
-                  value: PlannerViewMode.month,
-                  label: Text('Monat'),
-                  icon: Icon(Icons.calendar_month_outlined, size: 18),
-                ),
-              ],
-              selected: {_viewMode},
-              onSelectionChanged: (selection) {
-                setState(() {
-                  _viewMode = selection.first;
-                });
-              },
-            ),
-          ),
+          child: _buildViewModeToggle(context),
         ),
         Expanded(
           child: _viewMode == PlannerViewMode.week

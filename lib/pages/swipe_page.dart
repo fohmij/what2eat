@@ -513,7 +513,7 @@ class SwipePage extends StatelessWidget {
       child: Column(
         children: [
           SizedBox(
-            height: 35,
+            height: 42,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -522,6 +522,10 @@ class SwipePage extends StatelessWidget {
                   selected: activeTags.isEmpty,
                   onSelected: (_) => onTagToggled('__clear__'),
                   showCheckmark: false,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -534,6 +538,10 @@ class SwipePage extends StatelessWidget {
                     child: FilterChip(
                       label: Text(tag),
                       showCheckmark: false,
+                      side: BorderSide.none,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       selected: activeTags.contains(tag),
                       onSelected: (_) => onTagToggled(tag),
                       visualDensity: VisualDensity.compact,

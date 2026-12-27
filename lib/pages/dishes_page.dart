@@ -187,6 +187,7 @@ class _DishesPageState extends State<DishesPage> {
                     selected:
                         !widget.isSavedFilterActive && widget.activeTags.isEmpty,
                     showCheckmark: false,
+                    side: BorderSide.none,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
                     ),
@@ -208,6 +209,7 @@ class _DishesPageState extends State<DishesPage> {
                     ),
                     selected: hasSavedDishes && widget.isSavedFilterActive,
                     showCheckmark: false,
+                    side: BorderSide.none,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
                     ),
@@ -225,6 +227,7 @@ class _DishesPageState extends State<DishesPage> {
                         label: Text(tag),
                         selected: widget.activeTags.contains(tag),
                         showCheckmark: false,
+                        side: BorderSide.none,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),
