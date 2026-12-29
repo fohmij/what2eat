@@ -722,4 +722,81 @@ void main() {
     expect(find.text('Pasta'), findsNothing);
     expect(find.text('Curry'), findsOneWidget);
   });
+
+  testWidgets('Multi-select on DishesPage assigns known and new tags to selected dishes', (
+    WidgetTester tester,
+  ) async {
+    final dishA = Dish(
+      id: 'a',
+      title: 'Pasta',
+      description: 'Lecker',
+      imageUrl: '',
+      tags: const ['Italienisch'],
+    );
+    final dishB = Dish(
+      id: 'b',
+      title: 'Curry',
+      description: 'Würzig',
+      imageUrl: '',
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'saved_dishes': [
+        jsonEncode(dishA.toJson()),
+        jsonEncode(dishB.toJson()),
+      ],
+    });
+
+    await tester.pumpWidget(const What2EatApp());
+    await tester.pumpAndSettle();
+
+    final pastaCard = find.ancestor(
+      of: find.text('Pasta'),
+      matching: find.byType(Card),
+    );
+    final curryCard = find.ancestor(
+      of: find.text('Curry'),
+      matching: find.byType(Card),
+    );
+
+    // Select both dishes and open Tag zuweisen dialog
+    await tester.longPress(pastaCard);
+    await tester.pumpAndSettle();
+    await tester.tap(curryCard);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.label_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Tag zuweisen (2 Gerichte)'), findsOneWidget);
+
+    // Pick known tag 'Italienisch' inside the dialog and also type a new tag 'Favorit'
+    final dialogTagChip = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Italienisch'),
+    );
+    await tester.tap(dialogTagChip);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Favorit',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Zuweisen'));
+    await tester.pumpAndSettle();
+
+    // Selection mode ended and new tag 'Favorit' appears in the filter bar
+    expect(find.text('2 ausgewählt'), findsNothing);
+    expect(find.text('Favorit'), findsOneWidget);
+
+    // Filtering by 'Favorit' shows both dishes
+    await tester.tap(find.text('Favorit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Curry'), findsOneWidget);
+  });
 }

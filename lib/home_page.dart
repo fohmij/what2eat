@@ -1004,6 +1004,59 @@ class _MetaHomePageState extends State<MetaHomePage> {
     );
   }
 
+  Future<void> _showAssignTagDialogForSelectedDishes() async {
+    if (_selectedDishIds.isEmpty) return;
+    final selectedCount = _selectedDishIds.length;
+
+    final tagsToAssign = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => _AssignTagDialog(
+        selectedCount: selectedCount,
+        existingTags: List<String>.from(_allTags),
+      ),
+    );
+
+    if (tagsToAssign == null || tagsToAssign.isEmpty || !mounted) return;
+
+    final ids = Set<String>.from(_selectedDishIds);
+    var updatedDishes = 0;
+
+    setState(() {
+      for (int i = 0; i < _dishes.length; i++) {
+        if (!ids.contains(_dishes[i].id)) continue;
+        final mergedTags = List<String>.from(_dishes[i].tags);
+        var dishChanged = false;
+        for (final tag in tagsToAssign) {
+          if (!mergedTags.contains(tag)) {
+            mergedTags.add(tag);
+            dishChanged = true;
+          }
+        }
+        if (dishChanged) {
+          _dishes[i] = _dishes[i].copyWith(tags: mergedTags);
+          updatedDishes++;
+        }
+      }
+      _selectedDishIds.clear();
+    });
+
+    _extractTags();
+    if (updatedDishes > 0) {
+      await _saveDishes();
+    }
+    if (!mounted) return;
+
+    final tagSummary = tagsToAssign.length == 1
+        ? 'Tag „${tagsToAssign.first}“'
+        : '${tagsToAssign.length} Tags';
+    final dishSummary = ids.length == 1
+        ? '1 Gericht'
+        : '${ids.length} Gerichten';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$tagSummary zu $dishSummary zugewiesen')),
+    );
+  }
+
   Future<void> _showDishDetail(Dish dish) async {
     // Use a real DraggableScrollableSheet with ONE scroll controller.
     // A vertical swipe first resizes the sheet. Only when fully extended
@@ -1953,6 +2006,11 @@ class _MetaHomePageState extends State<MetaHomePage> {
           actions: isSelectionMode
               ? [
                   IconButton(
+                    tooltip: 'Tag zuweisen',
+                    icon: const Icon(Icons.label_outline),
+                    onPressed: _showAssignTagDialogForSelectedDishes,
+                  ),
+                  IconButton(
                     tooltip: allSelectedSaved
                         ? 'Aus Gespeichert entfernen'
                         : 'Speichern',
@@ -2071,6 +2129,135 @@ class _MetaHomePageState extends State<MetaHomePage> {
         body: IndexedStack(index: _selectedIndex, children: pages),
         bottomNavigationBar: _buildBottomBar(),
       ),
+    );
+  }
+}
+
+class _AssignTagDialog extends StatefulWidget {
+  const _AssignTagDialog({
+    required this.selectedCount,
+    required this.existingTags,
+  });
+
+  final int selectedCount;
+  final List<String> existingTags;
+
+  @override
+  State<_AssignTagDialog> createState() => _AssignTagDialogState();
+}
+
+class _AssignTagDialogState extends State<_AssignTagDialog> {
+  final TextEditingController _controller = TextEditingController();
+  final Set<String> _chosenTags = {};
+  final List<String> _customTags = [];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _addTypedTag() {
+    final value = _controller.text.trim();
+    if (value.isEmpty) return;
+    setState(() {
+      if (!widget.existingTags.contains(value) &&
+          !_customTags.contains(value)) {
+        _customTags.add(value);
+      }
+      _chosenTags.add(value);
+      _controller.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final availableTags = [...widget.existingTags, ..._customTags];
+    final pendingTyped = _controller.text.trim();
+    final canSubmit = _chosenTags.isNotEmpty || pendingTyped.isNotEmpty;
+
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      title: Text(
+        widget.selectedCount == 1
+            ? 'Tag zuweisen (1 Gericht)'
+            : 'Tag zuweisen (${widget.selectedCount} Gerichte)',
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _controller,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Neuer Tag',
+                  hintText: 'z. B. Schnell, Vegetarisch',
+                  prefixIcon: const Icon(Icons.new_label_outlined),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: 'Tag hinzufügen',
+                    icon: const Icon(Icons.add),
+                    onPressed: _addTypedTag,
+                  ),
+                ),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _addTypedTag(),
+              ),
+              if (availableTags.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Bekannte Tags',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: availableTags.map((tag) {
+                    final isSelected = _chosenTags.contains(tag);
+                    return FilterChip(
+                      label: Text(tag),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            _chosenTags.add(tag);
+                          } else {
+                            _chosenTags.remove(tag);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: canSubmit
+              ? () {
+                  final result = <String>{..._chosenTags};
+                  final typed = _controller.text.trim();
+                  if (typed.isNotEmpty) {
+                    result.add(typed);
+                  }
+                  Navigator.of(context).pop(result.toList());
+                }
+              : null,
+          child: const Text('Zuweisen'),
+        ),
+      ],
     );
   }
 }
