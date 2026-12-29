@@ -545,4 +545,58 @@ void main() {
     expect(find.text('Pasta'), findsOneWidget);
     expect(find.text('Salat'), findsOneWidget);
   });
+
+  testWidgets('Fast drag-down on DishDetailSheet closes modal without popping root route', (
+    WidgetTester tester,
+  ) async {
+    final dish = Dish(
+      id: 'd-drag',
+      title: 'Lasagne',
+      description: 'Lecker aus dem Ofen',
+      imageUrl: '',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  showModalBottomSheet<DishDetailResult>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    showDragHandle: false,
+                    enableDrag: false,
+                    isDismissible: false,
+                    builder: (_) => DishDetailSheet(
+                      dish: dish,
+                      onConfirmDelete: (_) async => false,
+                      onDelete: (_) async {},
+                      onToggleSaved: (_, __) async {},
+                      onScheduleDish: (_) async {},
+                    ),
+                  );
+                },
+                child: const Text('Open Dish'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Dish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lasagne'), findsOneWidget);
+
+    await tester.fling(find.text('Lasagne'), const Offset(0, 700), 3000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lasagne'), findsNothing);
+    expect(find.text('Open Dish'), findsOneWidget);
+  });
 }

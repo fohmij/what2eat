@@ -68,7 +68,11 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
       // DraggableScrollableSheet notifies during layout: defer route changes
       // to avoid modifying the widget tree while it is being laid out.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route != null && route.isCurrent) {
+          Navigator.of(context).pop();
+        }
       });
     }
   }
@@ -156,7 +160,7 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
       maxChildSize: 0.95,
       expand: false,
       snap: false,
-      shouldCloseOnMinExtent: true,
+      shouldCloseOnMinExtent: false,
       builder: (sheetContext, sheetScrollController) {
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
