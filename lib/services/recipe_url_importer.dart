@@ -2,8 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 class RecipeImportException implements Exception {
-  const RecipeImportException(this.message);
+  const RecipeImportException(
+    this.message, {
+    this.canRetryInBrowser = false,
+  });
+
   final String message;
+  final bool canRetryInBrowser;
 
   @override
   String toString() => message;
@@ -25,6 +30,9 @@ class ImportedRecipe {
   final List<String> ingredients;
   final List<String> instructions;
   final String? fallbackDescription;
+
+  bool get hasStructuredRecipe =>
+      ingredients.isNotEmpty || instructions.isNotEmpty;
 
   bool get hasContent =>
       (title != null && title!.trim().isNotEmpty) ||
@@ -89,6 +97,20 @@ class RecipeUrlImporter {
     return uri;
   }
 
+  static bool isBotChallengeHtml(String html) {
+    final lower = html.toLowerCase();
+    final title = _extractTitleTag(html)?.toLowerCase() ?? '';
+    if (title == 'just a moment...' ||
+        title.contains('attention required! | cloudflare') ||
+        title.contains('access denied') ||
+        title.contains('robot or human')) {
+      return true;
+    }
+    return lower.contains('cf-browser-verification') ||
+        lower.contains('/cdn-cgi/challenge-platform/') ||
+        lower.contains('enable javascript and cookies to continue');
+  }
+
   static Future<ImportedRecipe> fetchFromUrl(String rawUrl) async {
     final uri = normalizeUri(rawUrl);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
@@ -113,6 +135,16 @@ class RecipeUrlImporter {
       final response = await request.close().timeout(
         const Duration(seconds: 15),
       );
+      final cfMitigated = response.headers.value('cf-mitigated');
+      if (response.statusCode == 403 ||
+          response.statusCode == 429 ||
+          response.statusCode == 503 ||
+          cfMitigated != null) {
+        throw RecipeImportException(
+          'Die Seite blockiert den direkten Abruf (HTTP ${response.statusCode}).',
+          canRetryInBrowser: true,
+        );
+      }
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw RecipeImportException(
           'Die Seite konnte nicht geladen werden (HTTP ${response.statusCode}).',
@@ -134,10 +166,18 @@ class RecipeUrlImporter {
         html = latin1.decode(bytes);
       }
 
+      if (isBotChallengeHtml(html)) {
+        throw const RecipeImportException(
+          'Die Seite erfordert eine Browser-Prüfung.',
+          canRetryInBrowser: true,
+        );
+      }
+
       final recipe = parseHtml(html, uri.toString());
       if (!recipe.hasContent) {
         throw const RecipeImportException(
           'Auf dieser Seite wurden keine Rezeptdaten gefunden.',
+          canRetryInBrowser: true,
         );
       }
       return recipe;
@@ -155,7 +195,7 @@ class RecipeUrlImporter {
   static ImportedRecipe parseHtml(String html, String sourceUrl) {
     final jsonLdRecipe = _extractRecipeFromJsonLd(html);
     final ogTitle = _extractMetaContent(html, 'og:title');
-    final ogImage = _extractMetaContent(html, 'og:image');
+    final ogImage = _resolveUrl(_extractMetaContent(html, 'og:image'), sourceUrl);
     final ogDesc =
         _extractMetaContent(html, 'og:description') ??
         _extractMetaContent(html, 'description');
@@ -163,10 +203,15 @@ class RecipeUrlImporter {
 
     if (jsonLdRecipe != null) {
       final title = _cleanText(jsonLdRecipe['name'] as String?) ??
+          _cleanText(jsonLdRecipe['headline'] as String?) ??
           ogTitle ??
           pageTitle;
-      final imageUrl = _extractImageUrl(jsonLdRecipe['image']) ?? ogImage;
-      final ingredients = _extractStringList(jsonLdRecipe['recipeIngredient']);
+      final imageUrl =
+          _resolveUrl(_extractImageUrl(jsonLdRecipe['image']), sourceUrl) ??
+          ogImage;
+      final ingredients = _extractStringList(
+        jsonLdRecipe['recipeIngredient'] ?? jsonLdRecipe['ingredients'],
+      );
       final instructions = _extractInstructions(
         jsonLdRecipe['recipeInstructions'],
       );
@@ -183,17 +228,60 @@ class RecipeUrlImporter {
       );
     }
 
+    final microdataIngredients = _extractMicrodataList(
+      html,
+      const ['recipeIngredient', 'ingredients'],
+    );
+    final microdataInstructions = _extractMicrodataList(
+      html,
+      const ['recipeInstructions'],
+    );
+
     return ImportedRecipe(
       sourceUrl: sourceUrl,
       title: ogTitle ?? pageTitle,
       imageUrl: ogImage,
+      ingredients: microdataIngredients,
+      instructions: microdataInstructions,
       fallbackDescription: ogDesc,
     );
   }
 
+  static String? _resolveUrl(String? rawUrl, String baseUrl) {
+    if (rawUrl == null) return null;
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final base = Uri.tryParse(baseUrl);
+    if (base == null) return trimmed;
+    try {
+      return base.resolve(trimmed).toString();
+    } catch (_) {
+      return trimmed;
+    }
+  }
+
+  static List<String> _extractMicrodataList(String html, List<String> props) {
+    final results = <String>[];
+    for (final prop in props) {
+      final escaped = RegExp.escape(prop);
+      final pattern = RegExp(
+        '''<([a-z0-9]+)[^>]*itemprop\\s*=\\s*["']?$escaped["']?[^>]*>([\\s\\S]*?)</\\1>''',
+        caseSensitive: false,
+      );
+      for (final match in pattern.allMatches(html)) {
+        final cleaned = _cleanText(match.group(2));
+        if (cleaned != null && !results.contains(cleaned)) {
+          results.add(cleaned);
+        }
+      }
+      if (results.isNotEmpty) break;
+    }
+    return results;
+  }
+
   static Map<String, dynamic>? _extractRecipeFromJsonLd(String html) {
     final scriptPattern = RegExp(
-      r'''<script[^>]*type\s*=\s*["']application/ld\+json[^"']*["'][^>]*>([\s\S]*?)</script>''',
+      r'''<script[^>]*type\s*=\s*["']?application/ld\+json[^"'\s>]*["']?[^>]*>([\s\S]*?)</script>''',
       caseSensitive: false,
     );
 

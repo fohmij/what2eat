@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/planner_page.dart';
+import 'package:what2eat/pages/recipe_webview_import_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/backup_page.dart';
@@ -479,6 +480,51 @@ class _MetaHomePageState extends State<MetaHomePage> {
     }
   }
 
+  void _applyImportedRecipe(
+    ImportedRecipe imported,
+    void Function(void Function()) setModalState,
+  ) {
+    setModalState(() {
+      if (_titleController.text.trim().isEmpty &&
+          imported.title != null &&
+          imported.title!.trim().isNotEmpty) {
+        _titleController.text = imported.title!.trim();
+      }
+      if (_selectedImagePath == null &&
+          _imageUrlController.text.trim().isEmpty &&
+          imported.imageUrl != null &&
+          imported.imageUrl!.trim().isNotEmpty) {
+        _imageUrlController.text = imported.imageUrl!.trim();
+      }
+
+      final updatedDescription = RecipeOcr.appendDescription(
+        _descriptionController.text,
+        imported.formatDescription(),
+      );
+      _descriptionController.text = updatedDescription;
+      _descriptionController.selection = TextSelection.collapsed(
+        offset: updatedDescription.length,
+      );
+    });
+  }
+
+  Future<void> _showModalErrorDialog(String title, String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _importRecipeFromUrl(
     void Function(void Function()) setModalState,
   ) async {
@@ -517,48 +563,41 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
     if (rawUrl == null || rawUrl.trim().isEmpty || !mounted) return;
 
+    late final Uri normalizedUri;
+    try {
+      normalizedUri = RecipeUrlImporter.normalizeUri(rawUrl);
+    } on RecipeImportException catch (error) {
+      await _showModalErrorDialog('URL-Import fehlgeschlagen', error.message);
+      return;
+    }
+
     setModalState(() => _isImportingRecipeUrl = true);
     try {
-      final imported = await RecipeUrlImporter.fetchFromUrl(rawUrl);
-      if (!mounted) return;
-
-      setModalState(() {
-        if (_titleController.text.trim().isEmpty &&
-            imported.title != null &&
-            imported.title!.trim().isNotEmpty) {
-          _titleController.text = imported.title!.trim();
-        }
-        if (_selectedImagePath == null &&
-            _imageUrlController.text.trim().isEmpty &&
-            imported.imageUrl != null &&
-            imported.imageUrl!.trim().isNotEmpty) {
-          _imageUrlController.text = imported.imageUrl!.trim();
-        }
-
-        final updatedDescription = RecipeOcr.appendDescription(
-          _descriptionController.text,
-          imported.formatDescription(),
-        );
-        _descriptionController.text = updatedDescription;
-        _descriptionController.selection = TextSelection.collapsed(
-          offset: updatedDescription.length,
-        );
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rezept aus URL importiert')),
+      final imported = await RecipeUrlImporter.fetchFromUrl(
+        normalizedUri.toString(),
       );
+      if (!mounted) return;
+      _applyImportedRecipe(imported, setModalState);
     } on RecipeImportException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      if (error.canRetryInBrowser) {
+        setModalState(() => _isImportingRecipeUrl = false);
+        final browserImported = await Navigator.of(context).push<ImportedRecipe>(
+          MaterialPageRoute(
+            builder: (_) =>
+                RecipeWebViewImportPage(initialUrl: normalizedUri),
+          ),
+        );
+        if (!mounted || browserImported == null) return;
+        _applyImportedRecipe(browserImported, setModalState);
+        return;
+      }
+      await _showModalErrorDialog('URL-Import fehlgeschlagen', error.message);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Rezept konnte nicht aus der URL geladen werden.'),
-        ),
+      await _showModalErrorDialog(
+        'URL-Import fehlgeschlagen',
+        'Rezept konnte nicht aus der URL geladen werden.',
       );
     } finally {
       if (mounted) {

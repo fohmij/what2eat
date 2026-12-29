@@ -462,22 +462,80 @@ class SwipePage extends StatelessWidget {
     );
   }
 
+  Widget _buildTagFilterBar() {
+    return SizedBox(
+      height: 42,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          FilterChip(
+            label: const Text('Alle'),
+            selected: activeTags.isEmpty,
+            onSelected: (_) => onTagToggled('__clear__'),
+            showCheckmark: false,
+            side: BorderSide.none,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          const SizedBox(width: 8),
+          ...allTags.map((tag) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                label: Text(tag),
+                showCheckmark: false,
+                side: BorderSide.none,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                selected: activeTags.contains(tag),
+                onSelected: (_) => onTagToggled(tag),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSwipeTab(BuildContext context) {
+    final showFilterBar =
+        dishes.isNotEmpty || allTags.isNotEmpty || activeTags.isNotEmpty;
+
+    Widget content;
     if (dishes.isEmpty) {
-      return Center(
+      content = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            'Keine Gerichte zum Swipen. Füge zuerst ein Gericht hinzu.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                activeTags.isNotEmpty
+                    ? 'Keine Gerichte passen zu den ausgewählten Filtern.'
+                    : 'Keine Gerichte zum Swipen. Füge zuerst ein Gericht hinzu.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (activeTags.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                FilledButton.tonalIcon(
+                  onPressed: () => onTagToggled('__clear__'),
+                  icon: const Icon(Icons.filter_alt_off),
+                  label: const Text('Filter zurücksetzen'),
+                ),
+              ],
+            ],
           ),
         ),
       );
-    }
-
-    if (swipeIndex >= dishes.length) {
-      return GestureDetector(
+    } else if (swipeIndex >= dishes.length) {
+      content = GestureDetector(
         onHorizontalDragEnd: (details) {
           if (details.velocity.pixelsPerSecond.dx < -200) {
             onReset();
@@ -506,56 +564,10 @@ class SwipePage extends StatelessWidget {
           ),
         ),
       );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, top: 5, bottom: 0),
-      child: Column(
+    } else {
+      content = Stack(
+        alignment: Alignment.center,
         children: [
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                FilterChip(
-                  label: const Text('Alle'),
-                  selected: activeTags.isEmpty,
-                  onSelected: (_) => onTagToggled('__clear__'),
-                  showCheckmark: false,
-                  side: BorderSide.none,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-
-                const SizedBox(width: 8),
-
-                ...allTags.map((tag) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(tag),
-                      showCheckmark: false,
-                      side: BorderSide.none,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      selected: activeTags.contains(tag),
-                      onSelected: (_) => onTagToggled(tag),
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
                 // 🔹 Hintergrundkarten
                 for (
                   int level = min(
@@ -613,18 +625,18 @@ class SwipePage extends StatelessWidget {
                   bottom: 16,
                   child: _buildSwipeCard(context, dishes[swipeIndex]),
                 ),
-              ],
-            ),
-          ),
-          // Align(
-          //   alignment: Alignment.centerLeft,
-          //   child: FilledButton.icon(
-          //     onPressed: onReset,
-          //     icon: const Icon(Icons.refresh),
-          //     label: const Text('nochmal'),
-          //   ),
-          // ),
-          const SizedBox(height: 32),
+        ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 16, top: 5, bottom: 0),
+      child: Column(
+        children: [
+          if (showFilterBar) _buildTagFilterBar(),
+          Expanded(child: content),
+          if (dishes.isNotEmpty && swipeIndex < dishes.length)
+            const SizedBox(height: 32),
         ],
       ),
     );

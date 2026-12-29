@@ -7,6 +7,7 @@ import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/planner_page.dart';
 import 'package:what2eat/pages/settings_page.dart';
+import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
@@ -401,5 +402,100 @@ void main() {
       recipe.formatDescription(),
       'Schnell und fluffig.\n\nQuelle: https://example.com/pfannkuchen',
     );
+  });
+
+  test('RecipeUrlImporter detects bot challenges, resolves relative images, and parses microdata', () {
+    expect(
+      RecipeUrlImporter.isBotChallengeHtml(
+        '<html><head><title>Just a moment...</title></head><body></body></html>',
+      ),
+      isTrue,
+    );
+    expect(
+      RecipeUrlImporter.isBotChallengeHtml(
+        '<html><head><title>Lasagne ohne Fleisch</title></head><body></body></html>',
+      ),
+      isFalse,
+    );
+
+    const microdataHtml = '''
+      <html>
+        <head>
+          <meta property="og:title" content="Lasagne ohne Fleisch" />
+          <meta property="og:image" content="//img.rewe-static.de/lasagne.jpg" />
+        </head>
+        <body>
+          <li itemprop="recipeIngredient">250 g Lasagneplatten</li>
+          <li itemprop="recipeIngredient">400 g Spinat</li>
+          <p itemprop="recipeInstructions">Alles schichten und 35 Minuten backen.</p>
+        </body>
+      </html>
+    ''';
+
+    final recipe = RecipeUrlImporter.parseHtml(
+      microdataHtml,
+      'https://www.rewe.de/rezepte/lasagne-ohne-fleisch/',
+    );
+    expect(recipe.title, 'Lasagne ohne Fleisch');
+    expect(recipe.imageUrl, 'https://img.rewe-static.de/lasagne.jpg');
+    expect(recipe.hasStructuredRecipe, isTrue);
+    expect(recipe.ingredients, ['250 g Lasagneplatten', '400 g Spinat']);
+    expect(recipe.instructions, ['Alles schichten und 35 Minuten backen.']);
+  });
+
+  testWidgets('SwipePage keeps filter chips visible when active filters match no dishes', (
+    WidgetTester tester,
+  ) async {
+    final toggledTags = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SwipePage(
+            dishes: const [],
+            swipeIndex: 0,
+            isSwipeCardFlipped: false,
+            swipeVerticalOffset: 0,
+            swipeHorizontalOffset: 0,
+            isRejecting: false,
+            isAnimatingHorizontal: false,
+            swipeLeftToSkip: false,
+            onReset: () {},
+            onRejectSwipe: ({bool animate = true}) {},
+            onSaveSwipe: (_) {},
+            onSkipLeftSwipe: () {},
+            onScheduleDish: (_) async {},
+            onPreviousDish: () {},
+            onFlipCard: () {},
+            onVerticalDragUpdate: (_) {},
+            onVerticalDragEnd: (_) {},
+            onVerticalDragCancel: () {},
+            onHorizontalDragUpdate: (_) {},
+            onHorizontalDragEnd: (_) {},
+            onHorizontalDragCancel: () {},
+            allTags: const ['Vegetarisch', 'Schnell', 'Ofen'],
+            activeTags: const {'Vegetarisch', 'Schnell'},
+            onTagToggled: toggledTags.add,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Alle'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.text('Schnell'), findsOneWidget);
+    expect(
+      find.text('Keine Gerichte passen zu den ausgewählten Filtern.'),
+      findsOneWidget,
+    );
+    expect(find.text('Filter zurücksetzen'), findsOneWidget);
+
+    await tester.tap(find.text('Schnell'));
+    await tester.pump();
+    expect(toggledTags, ['Schnell']);
+
+    await tester.tap(find.text('Filter zurücksetzen'));
+    await tester.pump();
+    expect(toggledTags, ['Schnell', '__clear__']);
   });
 }
