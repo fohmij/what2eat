@@ -230,7 +230,11 @@ class _PlannerPageState extends State<PlannerPage> {
     return fallback();
   }
 
-  Widget _buildDayCard(BuildContext context, DateTime date) {
+  Widget _buildDayCard(
+    BuildContext context,
+    DateTime date, {
+    bool compactWhenEmpty = false,
+  }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final today = MealPlanUtils.dateOnly(DateTime.now());
@@ -242,6 +246,87 @@ class _PlannerPageState extends State<PlannerPage> {
     final mutedColor = isDark
         ? const Color(0xFF9A9AA8)
         : const Color(0xFF666670);
+
+    if (compactWhenEmpty && plannedDishes.isEmpty) {
+      final compactCardColor = isDark
+          ? const Color(0xFF1F1F29)
+          : const Color(0xFFF6F7F8);
+      final dimmedTextColor = isDark
+          ? const Color(0xFF7D7D8C)
+          : const Color(0xFF8A8A94);
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: compactCardColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: isToday
+                ? BorderSide(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.45),
+                    width: 1.2,
+                  )
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _pickDishForDate(date),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      MealPlanUtils.formatFullDayHeader(date),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: isToday
+                            ? theme.colorScheme.primary.withValues(alpha: 0.8)
+                            : dimmedTextColor,
+                      ),
+                    ),
+                  ),
+                  if (isToday) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Heute',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.85,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  Icon(
+                    Icons.add_circle_outline,
+                    size: 19,
+                    color: dimmedTextColor,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -440,7 +525,12 @@ class _PlannerPageState extends State<PlannerPage> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            children: days.map((day) => _buildDayCard(context, day)).toList(),
+            children: days
+                .map(
+                  (day) =>
+                      _buildDayCard(context, day, compactWhenEmpty: true),
+                )
+                .toList(),
           ),
         ),
       ],

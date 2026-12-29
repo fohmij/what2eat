@@ -599,4 +599,40 @@ void main() {
     expect(find.text('Lasagne'), findsNothing);
     expect(find.text('Open Dish'), findsOneWidget);
   });
+
+  testWidgets('PlannerPage week view renders empty days as compact single-line rows', (
+    WidgetTester tester,
+  ) async {
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final weekStart = MealPlanUtils.weekStart(today);
+    final sunday = weekStart.add(const Duration(days: 6));
+    final dish = Dish(
+      id: 'd-sun',
+      title: 'Sonntagsbraten',
+      description: 'Festlich',
+      imageUrl: '',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlannerPage(
+            dishes: [dish],
+            mealPlan: {
+              MealPlanUtils.dateKey(sunday): ['d-sun'],
+            },
+            onAddDishToDate: (_, __) async {},
+            onRemoveDishFromDate: (_, __) async {},
+            onOpenDishDetail: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Empty days in week view should be compact single-line rows without the old placeholder text.
+    expect(find.text('Noch nichts geplant'), findsNothing);
+    // Planned Sunday dish should be reachable directly in the week view without scrolling.
+    expect(find.text('Sonntagsbraten'), findsOneWidget);
+  });
 }
