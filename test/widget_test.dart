@@ -634,5 +634,13 @@ void main() {
     expect(find.text('Noch nichts geplant'), findsNothing);
     // Planned Sunday dish should be reachable directly in the week view without scrolling.
     expect(find.text('Sonntagsbraten'), findsOneWidget);
+
+    // Every + icon (empty & planned days) and the × remove icon must align on the same X axis.
+    final closeCenterX = tester.getCenter(find.byIcon(Icons.close)).dx;
+    final addIcons = find.byIcon(Icons.add_circle_outline);
+    expect(addIcons, findsNWidgets(7));
+    for (int i = 0; i < 7; i++) {
+      expect(tester.getCenter(addIcons.at(i)).dx, closeTo(closeCenterX, 0.5));
+    }
   });
 }

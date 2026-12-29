@@ -275,50 +275,61 @@ class _PlannerPageState extends State<PlannerPage> {
               padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
               child: Row(
                 children: [
-                  Flexible(
-                    child: Text(
-                      MealPlanUtils.formatFullDayHeader(date),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: isToday
-                            ? theme.colorScheme.primary.withValues(alpha: 0.8)
-                            : dimmedTextColor,
-                      ),
-                    ),
-                  ),
-                  if (isToday) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(
-                          alpha: 0.12,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        'Heute',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.85,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            MealPlanUtils.formatFullDayHeader(date),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: isToday
+                                  ? theme.colorScheme.primary
+                                        .withValues(alpha: 0.8)
+                                  : dimmedTextColor,
+                            ),
                           ),
                         ),
+                        if (isToday) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              'Heute',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.85,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Center(
+                      child: Icon(
+                        Icons.add_circle_outline,
+                        size: 19,
+                        color: dimmedTextColor,
                       ),
                     ),
-                  ],
-                  const Spacer(),
-                  Icon(
-                    Icons.add_circle_outline,
-                    size: 19,
-                    color: dimmedTextColor,
                   ),
                 ],
               ),
@@ -434,6 +445,7 @@ class _PlannerPageState extends State<PlannerPage> {
                     trailing: IconButton(
                       tooltip: 'Aus Plan entfernen',
                       icon: const Icon(Icons.close, size: 20),
+                      visualDensity: VisualDensity.compact,
                       onPressed: () => widget.onRemoveDishFromDate(
                         plannedDishes[i].id,
                         date,
