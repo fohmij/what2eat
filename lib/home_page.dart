@@ -1740,110 +1740,123 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
     final titles = ['Gerichte', 'Swipen', 'Planer'];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          titles[_selectedIndex],
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
-        ),
-        surfaceTintColor: Theme.of(context).brightness == Brightness.light
-            ? const Color.fromARGB(255, 210, 214, 211)
-            : const Color.fromARGB(255, 50, 50, 60),
-        centerTitle: false,
-        actions: _selectedIndex == 0
-            ? [
-                IconButton(
-                  tooltip: _isSavedFilterActive
-                      ? 'Alle Gerichte anzeigen'
-                      : 'Gespeicherte Gerichte ($savedCount)',
-                  onPressed: savedCount > 0
-                      ? () {
-                          setState(() {
-                            _isSavedFilterActive = !_isSavedFilterActive;
-                          });
-                        }
-                      : null,
-                  icon: Badge.count(
-                    count: savedCount,
-                    isLabelVisible: savedCount > 0,
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    textColor: Theme.of(context).colorScheme.onPrimary,
-                    child: Icon(
-                      _isSavedFilterActive
-                          ? Icons.bookmark
-                          : Icons.bookmark_border,
-                      color: _isSavedFilterActive
-                          ? Theme.of(context).colorScheme.primary
+    final shouldInterceptBack = _selectedIndex == 0 && _isSavedFilterActive;
+
+    return PopScope(
+      canPop: !shouldInterceptBack,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_selectedIndex == 0 && _isSavedFilterActive) {
+          setState(() {
+            _isSavedFilterActive = false;
+          });
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            titles[_selectedIndex],
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
+          ),
+          surfaceTintColor: Theme.of(context).brightness == Brightness.light
+              ? const Color.fromARGB(255, 210, 214, 211)
+              : const Color.fromARGB(255, 50, 50, 60),
+          centerTitle: false,
+          actions: _selectedIndex == 0
+              ? [
+                  IconButton(
+                    tooltip: _isSavedFilterActive
+                        ? 'Alle Gerichte anzeigen'
+                        : 'Gespeicherte Gerichte ($savedCount)',
+                    onPressed: savedCount > 0
+                        ? () {
+                            setState(() {
+                              _isSavedFilterActive = !_isSavedFilterActive;
+                            });
+                          }
+                        : null,
+                    icon: Badge.count(
+                      count: savedCount,
+                      isLabelVisible: savedCount > 0,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      textColor: Theme.of(context).colorScheme.onPrimary,
+                      child: Icon(
+                        _isSavedFilterActive
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
+                        color: _isSavedFilterActive
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: IconButton(
+                      tooltip: _isDishSearchVisible
+                          ? 'Suche schließen'
+                          : 'Suchen',
+                      icon: Icon(
+                        _isDishSearchVisible ? Icons.close : Icons.search,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (_isDishSearchVisible) {
+                            _dishSearchQuery = '';
+                          }
+                          _isDishSearchVisible = !_isDishSearchVisible;
+                        });
+                      },
+                    ),
+                  ),
+                ]
+              : [
+                  if (_selectedIndex == 1)
+                    IconButton(
+                      tooltip: 'Stapel durchmischen',
+                      icon: const Icon(Icons.shuffle),
+                      onPressed: filteredDishes.length > 1
+                          ? () => _shuffleSwipeDishes(filteredDishes)
                           : null,
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: IconButton(
-                    tooltip: _isDishSearchVisible
-                        ? 'Suche schließen'
-                        : 'Suchen',
-                    icon: Icon(
-                      _isDishSearchVisible ? Icons.close : Icons.search,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: IconButton(
+                      tooltip: 'Einstellungen',
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed: _openSettings,
                     ),
-                    onPressed: () {
-                      setState(() {
-                        if (_isDishSearchVisible) {
-                          _dishSearchQuery = '';
-                        }
-                        _isDishSearchVisible = !_isDishSearchVisible;
-                      });
-                    },
                   ),
+                ],
+          flexibleSpace: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _selectedIndex = 0),
+                  splashColor: Colors.white24,
+                  highlightColor: Colors.transparent,
+                  child: Container(color: Colors.transparent),
                 ),
-              ]
-            : [
-                if (_selectedIndex == 1)
-                  IconButton(
-                    tooltip: 'Stapel durchmischen',
-                    icon: const Icon(Icons.shuffle),
-                    onPressed: filteredDishes.length > 1
-                        ? () => _shuffleSwipeDishes(filteredDishes)
-                        : null,
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: IconButton(
-                    tooltip: 'Einstellungen',
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: _openSettings,
-                  ),
+              ),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedIndex = 2;
+                      _isDishSearchVisible = false;
+                    });
+                  },
+                  splashColor: Colors.white24,
+                  highlightColor: Colors.transparent,
+                  child: Container(color: Colors.transparent),
                 ),
-              ],
-        flexibleSpace: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: () => setState(() => _selectedIndex = 0),
-                splashColor: Colors.white24,
-                highlightColor: Colors.transparent,
-                child: Container(color: Colors.transparent),
               ),
-            ),
-            Expanded(
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedIndex = 2;
-                    _isDishSearchVisible = false;
-                  });
-                },
-                splashColor: Colors.white24,
-                highlightColor: Colors.transparent,
-                child: Container(color: Colors.transparent),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
+        body: IndexedStack(index: _selectedIndex, children: pages),
+        bottomNavigationBar: _buildBottomBar(),
       ),
-      body: IndexedStack(index: _selectedIndex, children: pages),
-      bottomNavigationBar: _buildBottomBar(),
     );
   }
 }

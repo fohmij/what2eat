@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:what2eat/dish_backup.dart';
+import 'package:what2eat/home_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
@@ -497,5 +501,48 @@ void main() {
     await tester.tap(find.text('Filter zurücksetzen'));
     await tester.pump();
     expect(toggledTags, ['Schnell', '__clear__']);
+  });
+
+  testWidgets('Back navigation disables saved filter instead of exiting app', (
+    WidgetTester tester,
+  ) async {
+    final unsaved = Dish(
+      id: '1',
+      title: 'Pasta',
+      description: 'Lecker',
+      imageUrl: '',
+    );
+    final saved = Dish(
+      id: '2',
+      title: 'Salat',
+      description: 'Frisch',
+      imageUrl: '',
+      isSaved: true,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'saved_dishes': [
+        jsonEncode(unsaved.toJson()),
+        jsonEncode(saved.toJson()),
+      ],
+    });
+
+    await tester.pumpWidget(const What2EatApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Salat'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.bookmark_border));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Salat'), findsOneWidget);
+    expect(find.text('Pasta'), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Salat'), findsOneWidget);
   });
 }
