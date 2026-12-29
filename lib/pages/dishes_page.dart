@@ -346,34 +346,36 @@ class _DishesPageState extends State<DishesPage> {
                                 final isSelected =
                                     widget.selectedDishIds.contains(dish.id);
                                 final primaryColor = theme.colorScheme.primary;
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () {
-                                    if (isSelectionMode) {
-                                      widget.onDishSelectionToggle?.call(dish);
-                                    } else {
-                                      widget.onTap(dish);
-                                    }
-                                  },
-                                  onLongPress: widget.onDishLongPress != null
-                                      ? () => widget.onDishLongPress!(dish)
-                                      : null,
-                                  child: Card(
-                                    color: Theme.of(context).brightness ==
-                                            Brightness.light
-                                        ? Colors.white
-                                        : const Color.fromARGB(255, 50, 50, 60),
-                                    margin: const EdgeInsets.only(bottom: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      side: isSelected
-                                          ? BorderSide(
-                                              color: primaryColor,
-                                              width: 2.5,
-                                            )
-                                          : BorderSide.none,
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
+                                return Card(
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.light
+                                      ? Colors.white
+                                      : const Color.fromARGB(255, 50, 50, 60),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: isSelected
+                                        ? BorderSide(
+                                            color: primaryColor,
+                                            width: 2.5,
+                                          )
+                                        : BorderSide.none,
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () {
+                                      if (isSelectionMode) {
+                                        widget.onDishSelectionToggle?.call(
+                                          dish,
+                                        );
+                                      } else {
+                                        widget.onTap(dish);
+                                      }
+                                    },
+                                    onLongPress: widget.onDishLongPress != null
+                                        ? () => widget.onDishLongPress!(dish)
+                                        : null,
                                     child: Stack(
                                       children: [
                                         Column(
