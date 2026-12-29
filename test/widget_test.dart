@@ -714,6 +714,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();
     expect(find.text('Gericht löschen'), findsOneWidget);
+    expect(find.text('• Pasta'), findsOneWidget);
 
     await tester.tap(find.text('Löschen'));
     await tester.pumpAndSettle();

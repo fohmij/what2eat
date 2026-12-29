@@ -271,9 +271,11 @@ class _PlannerPageState extends State<PlannerPage> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _pickDishForDate(date),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-              child: Row(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                child: Row(
                 children: [
                   Expanded(
                     child: Row(
@@ -333,6 +335,7 @@ class _PlannerPageState extends State<PlannerPage> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),

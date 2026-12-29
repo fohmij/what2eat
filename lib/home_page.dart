@@ -903,7 +903,11 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
   Future<void> _confirmAndDeleteSelectedDishes() async {
     if (_selectedDishIds.isEmpty) return;
-    final count = _selectedDishIds.length;
+    final selectedDishes = _dishes
+        .where((d) => _selectedDishIds.contains(d.id))
+        .toList();
+    final count = selectedDishes.length;
+    if (count == 0) return;
 
     final confirmed =
         await showDialog<bool>(
@@ -912,10 +916,31 @@ class _MetaHomePageState extends State<MetaHomePage> {
             title: Text(
               count == 1 ? 'Gericht löschen' : '$count Gerichte löschen',
             ),
-            content: Text(
-              count == 1
-                  ? 'Möchtest du das ausgewählte Gericht wirklich löschen?'
-                  : 'Möchtest du die $count ausgewählten Gerichte wirklich löschen?',
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      count == 1
+                          ? 'Möchtest du folgendes Gericht wirklich löschen?'
+                          : 'Möchtest du folgende $count Gerichte wirklich löschen?',
+                    ),
+                    const SizedBox(height: 12),
+                    ...selectedDishes.map(
+                      (dish) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '• ${dish.title}',
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             actions: [
               TextButton(
