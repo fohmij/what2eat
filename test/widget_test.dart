@@ -643,4 +643,82 @@ void main() {
       expect(tester.getCenter(addIcons.at(i)).dx, closeTo(closeCenterX, 0.5));
     }
   });
+
+  testWidgets('Long-press multi-select on DishesPage supports bulk save, bulk delete, and back cancel', (
+    WidgetTester tester,
+  ) async {
+    final dishA = Dish(
+      id: 'a',
+      title: 'Pasta',
+      description: 'Lecker',
+      imageUrl: '',
+    );
+    final dishB = Dish(
+      id: 'b',
+      title: 'Curry',
+      description: 'Würzig',
+      imageUrl: '',
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'saved_dishes': [
+        jsonEncode(dishA.toJson()),
+        jsonEncode(dishB.toJson()),
+      ],
+    });
+
+    await tester.pumpWidget(const What2EatApp());
+    await tester.pumpAndSettle();
+
+    final pastaCard = find.ancestor(
+      of: find.text('Pasta'),
+      matching: find.byType(Card),
+    );
+    final curryCard = find.ancestor(
+      of: find.text('Curry'),
+      matching: find.byType(Card),
+    );
+
+    // Long-press enters selection mode
+    await tester.longPress(pastaCard);
+    await tester.pumpAndSettle();
+    expect(find.text('1 ausgewählt'), findsOneWidget);
+
+    // Tap selects a second dish
+    await tester.tap(curryCard);
+    await tester.pumpAndSettle();
+    expect(find.text('2 ausgewählt'), findsOneWidget);
+
+    // Back swipe exits selection mode
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('2 ausgewählt'), findsNothing);
+    expect(find.text('Gerichte'), findsWidgets);
+
+    // Select both and bulk-save
+    await tester.longPress(pastaCard);
+    await tester.pumpAndSettle();
+    await tester.tap(curryCard);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.bookmark_add_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 ausgewählt'), findsNothing);
+    expect(find.text('2'), findsOneWidget); // Saved badge count
+
+    // Long-press a saved dish -> shows unsave icon, then bulk-delete it
+    await tester.longPress(pastaCard);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.bookmark_remove_outlined), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Gericht löschen'), findsOneWidget);
+
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsNothing);
+    expect(find.text('Curry'), findsOneWidget);
+  });
 }

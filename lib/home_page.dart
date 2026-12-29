@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -102,6 +103,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
   bool _isDishSearchVisible = false;
   String _dishSearchQuery = '';
   final Set<String> _activeTags = {};
+  final Set<String> _selectedDishIds = {};
 
   bool get isOnSwipePage => _selectedIndex == 1;
   bool get _hasMoreCards => _swipeIndex < _dishes.length;
@@ -842,6 +844,141 @@ class _MetaHomePageState extends State<MetaHomePage> {
     );
   }
 
+  void _startDishSelection(Dish dish) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _selectedDishIds.add(dish.id);
+    });
+  }
+
+  void _toggleDishSelection(Dish dish) {
+    setState(() {
+      if (_selectedDishIds.contains(dish.id)) {
+        _selectedDishIds.remove(dish.id);
+      } else {
+        _selectedDishIds.add(dish.id);
+      }
+    });
+  }
+
+  void _clearDishSelection() {
+    if (_selectedDishIds.isEmpty) return;
+    setState(() {
+      _selectedDishIds.clear();
+    });
+  }
+
+  Future<void> _setSelectedDishesSaved(bool saved) async {
+    if (_selectedDishIds.isEmpty) return;
+    final ids = Set<String>.from(_selectedDishIds);
+    var changedCount = 0;
+
+    setState(() {
+      for (int i = 0; i < _dishes.length; i++) {
+        if (ids.contains(_dishes[i].id) && _dishes[i].isSaved != saved) {
+          _dishes[i] = _dishes[i].copyWith(isSaved: saved);
+          changedCount++;
+        }
+      }
+      if (!saved && !_dishes.any((d) => d.isSaved)) {
+        _isSavedFilterActive = false;
+      }
+      _selectedDishIds.clear();
+    });
+
+    if (changedCount > 0) {
+      await _saveDishes();
+    }
+    if (!mounted) return;
+
+    final label = saved
+        ? (ids.length == 1
+              ? '1 Gericht gespeichert'
+              : '${ids.length} Gerichte gespeichert')
+        : (ids.length == 1
+              ? '1 Gericht aus Gespeichert entfernt'
+              : '${ids.length} Gerichte aus Gespeichert entfernt');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+  }
+
+  Future<void> _confirmAndDeleteSelectedDishes() async {
+    if (_selectedDishIds.isEmpty) return;
+    final count = _selectedDishIds.length;
+
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              count == 1 ? 'Gericht löschen' : '$count Gerichte löschen',
+            ),
+            content: Text(
+              count == 1
+                  ? 'Möchtest du das ausgewählte Gericht wirklich löschen?'
+                  : 'Möchtest du die $count ausgewählten Gerichte wirklich löschen?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Abbrechen'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Löschen'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+
+    if (!confirmed || !mounted) return;
+
+    final ids = Set<String>.from(_selectedDishIds);
+    var mealPlanChanged = false;
+    final updatedPlan = <String, List<String>>{};
+    for (final entry in _mealPlan.entries) {
+      final filtered = entry.value.where((id) => !ids.contains(id)).toList();
+      if (filtered.length != entry.value.length) {
+        mealPlanChanged = true;
+      }
+      if (filtered.isNotEmpty) {
+        updatedPlan[entry.key] = filtered;
+      }
+    }
+
+    setState(() {
+      _dishes.removeWhere((d) => ids.contains(d.id));
+      _selectedDishIds.clear();
+      if (mealPlanChanged) {
+        _mealPlan = updatedPlan;
+      }
+      if (!_dishes.any((d) => d.isSaved)) {
+        _isSavedFilterActive = false;
+      }
+      if (_swipeIndex > _dishes.length) {
+        _swipeIndex = _dishes.length;
+      }
+      _swipeIndex = _swipeIndex.clamp(
+        0,
+        _dishes.isEmpty ? 0 : _dishes.length - 1,
+      );
+    });
+    _extractTags();
+    await _saveDishes();
+    if (mealPlanChanged) {
+      await _saveMealPlan();
+    }
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          count == 1 ? '1 Gericht gelöscht' : '$count Gerichte gelöscht',
+        ),
+      ),
+    );
+  }
+
   Future<void> _showDishDetail(Dish dish) async {
     // Use a real DraggableScrollableSheet with ONE scroll controller.
     // A vertical swipe first resizes the sheet. Only when fully extended
@@ -1426,6 +1563,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   _selectedIndex = index == 1 ? 2 : 0;
                   if (_selectedIndex != 0) {
                     _isDishSearchVisible = false;
+                    _selectedDishIds.clear();
                   }
                 });
               },
@@ -1489,6 +1627,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
                         setState(() {
                           _selectedIndex = 1;
                           _isDishSearchVisible = false;
+                          _selectedDishIds.clear();
                         });
                       }
                     },
@@ -1612,6 +1751,9 @@ class _MetaHomePageState extends State<MetaHomePage> {
         activeTags: _activeTags,
         isSavedFilterActive: _isSavedFilterActive,
         onClearSavedDishes: _confirmAndClearSavedDishes,
+        selectedDishIds: _selectedDishIds,
+        onDishLongPress: _startDishSelection,
+        onDishSelectionToggle: _toggleDishSelection,
         onSearchChanged: (value) {
           setState(() {
             _dishSearchQuery = value;
@@ -1740,13 +1882,22 @@ class _MetaHomePageState extends State<MetaHomePage> {
 
     final titles = ['Gerichte', 'Swipen', 'Planer'];
 
-    final shouldInterceptBack = _selectedIndex == 0 && _isSavedFilterActive;
+    final isSelectionMode = _selectedIndex == 0 && _selectedDishIds.isNotEmpty;
+    final selectedDishes = isSelectionMode
+        ? _dishes.where((d) => _selectedDishIds.contains(d.id)).toList()
+        : const <Dish>[];
+    final allSelectedSaved =
+        selectedDishes.isNotEmpty && selectedDishes.every((d) => d.isSaved);
+    final shouldInterceptBack =
+        isSelectionMode || (_selectedIndex == 0 && _isSavedFilterActive);
 
     return PopScope(
       canPop: !shouldInterceptBack,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_selectedIndex == 0 && _isSavedFilterActive) {
+        if (isSelectionMode) {
+          _clearDishSelection();
+        } else if (_selectedIndex == 0 && _isSavedFilterActive) {
           setState(() {
             _isSavedFilterActive = false;
           });
@@ -1754,15 +1905,50 @@ class _MetaHomePageState extends State<MetaHomePage> {
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: isSelectionMode
+              ? IconButton(
+                  tooltip: 'Auswahl aufheben',
+                  icon: const Icon(Icons.close),
+                  onPressed: _clearDishSelection,
+                )
+              : null,
           title: Text(
-            titles[_selectedIndex],
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
+            isSelectionMode
+                ? '${_selectedDishIds.length} ausgewählt'
+                : titles[_selectedIndex],
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: isSelectionMode ? 20 : 24,
+            ),
           ),
           surfaceTintColor: Theme.of(context).brightness == Brightness.light
               ? const Color.fromARGB(255, 210, 214, 211)
               : const Color.fromARGB(255, 50, 50, 60),
           centerTitle: false,
-          actions: _selectedIndex == 0
+          actions: isSelectionMode
+              ? [
+                  IconButton(
+                    tooltip: allSelectedSaved
+                        ? 'Aus Gespeichert entfernen'
+                        : 'Speichern',
+                    icon: Icon(
+                      allSelectedSaved
+                          ? Icons.bookmark_remove_outlined
+                          : Icons.bookmark_add_outlined,
+                    ),
+                    onPressed: () =>
+                        _setSelectedDishesSaved(!allSelectedSaved),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: IconButton(
+                      tooltip: 'Löschen',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: _confirmAndDeleteSelectedDishes,
+                    ),
+                  ),
+                ]
+              : _selectedIndex == 0
               ? [
                   IconButton(
                     tooltip: _isSavedFilterActive
@@ -1828,31 +2014,34 @@ class _MetaHomePageState extends State<MetaHomePage> {
                     ),
                   ),
                 ],
-          flexibleSpace: Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _selectedIndex = 0),
-                  splashColor: Colors.white24,
-                  highlightColor: Colors.transparent,
-                  child: Container(color: Colors.transparent),
+          flexibleSpace: isSelectionMode
+              ? null
+              : Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _selectedIndex = 0),
+                        splashColor: Colors.white24,
+                        highlightColor: Colors.transparent,
+                        child: Container(color: Colors.transparent),
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            _selectedIndex = 2;
+                            _isDishSearchVisible = false;
+                            _selectedDishIds.clear();
+                          });
+                        },
+                        splashColor: Colors.white24,
+                        highlightColor: Colors.transparent,
+                        child: Container(color: Colors.transparent),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () {
-                    setState(() {
-                      _selectedIndex = 2;
-                      _isDishSearchVisible = false;
-                    });
-                  },
-                  splashColor: Colors.white24,
-                  highlightColor: Colors.transparent,
-                  child: Container(color: Colors.transparent),
-                ),
-              ),
-            ],
-          ),
         ),
         body: IndexedStack(index: _selectedIndex, children: pages),
         bottomNavigationBar: _buildBottomBar(),

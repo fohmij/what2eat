@@ -20,6 +20,9 @@ class DishesPage extends StatefulWidget {
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onSearchCleared;
+  final Set<String> selectedDishIds;
+  final ValueChanged<Dish>? onDishLongPress;
+  final ValueChanged<Dish>? onDishSelectionToggle;
 
   const DishesPage({
     super.key,
@@ -38,6 +41,9 @@ class DishesPage extends StatefulWidget {
     required this.searchQuery,
     required this.onSearchChanged,
     required this.onSearchCleared,
+    this.selectedDishIds = const {},
+    this.onDishLongPress,
+    this.onDishSelectionToggle,
   });
 
   @override
@@ -335,106 +341,188 @@ class _DishesPageState extends State<DishesPage> {
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
                                 final dish = filteredDishes[index];
+                                final isSelectionMode =
+                                    widget.selectedDishIds.isNotEmpty;
+                                final isSelected =
+                                    widget.selectedDishIds.contains(dish.id);
+                                final primaryColor = theme.colorScheme.primary;
                                 return InkWell(
                                   borderRadius: BorderRadius.circular(16),
-                                  onTap: () => widget.onTap(dish),
+                                  onTap: () {
+                                    if (isSelectionMode) {
+                                      widget.onDishSelectionToggle?.call(dish);
+                                    } else {
+                                      widget.onTap(dish);
+                                    }
+                                  },
+                                  onLongPress: widget.onDishLongPress != null
+                                      ? () => widget.onDishLongPress!(dish)
+                                      : null,
                                   child: Card(
                                     color: Theme.of(context).brightness ==
                                             Brightness.light
                                         ? Colors.white
                                         : const Color.fromARGB(255, 50, 50, 60),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  flex: 10,
-                                  child: (dish.localImagePath != null &&
-                                          File(dish.localImagePath!)
-                                              .existsSync())
-                                      ? ClipRRect(
-                                          borderRadius:
-                                              const BorderRadius.vertical(
-                                            top: Radius.circular(16),
-                                          ),
-                                          child: Image.file(
-                                            File(dish.localImagePath!),
-                                            fit: BoxFit.cover,
-                                          ),
-                                        )
-                                      : ClipRRect(
-                                          borderRadius:
-                                              const BorderRadius.vertical(
-                                            top: Radius.circular(16),
-                                          ),
-                                          child: Image.network(
-                                            dish.imageUrl,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (
-                                              context,
-                                              error,
-                                              stackTrace,
-                                            ) =>
-                                                Container(
-                                              color: Theme.of(context)
-                                                          .brightness ==
-                                                      Brightness.light
-                                                  ? Colors.white
-                                                  : const Color.fromARGB(
-                                                      255,
-                                                      50,
-                                                      50,
-                                                      60,
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      side: isSelected
+                                          ? BorderSide(
+                                              color: primaryColor,
+                                              width: 2.5,
+                                            )
+                                          : BorderSide.none,
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Stack(
+                                      children: [
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Expanded(
+                                              flex: 10,
+                                              child: (dish.localImagePath !=
+                                                          null &&
+                                                      File(dish.localImagePath!)
+                                                          .existsSync())
+                                                  ? ClipRRect(
+                                                      borderRadius:
+                                                          const BorderRadius
+                                                              .vertical(
+                                                        top: Radius.circular(
+                                                          16,
+                                                        ),
+                                                      ),
+                                                      child: Image.file(
+                                                        File(
+                                                          dish.localImagePath!,
+                                                        ),
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                                    )
+                                                  : ClipRRect(
+                                                      borderRadius:
+                                                          const BorderRadius
+                                                              .vertical(
+                                                        top: Radius.circular(
+                                                          16,
+                                                        ),
+                                                      ),
+                                                      child: Image.network(
+                                                        dish.imageUrl,
+                                                        fit: BoxFit.cover,
+                                                        errorBuilder: (
+                                                          context,
+                                                          error,
+                                                          stackTrace,
+                                                        ) =>
+                                                            Container(
+                                                          color: Theme.of(
+                                                                    context,
+                                                                  ).brightness ==
+                                                                  Brightness
+                                                                      .light
+                                                              ? Colors.white
+                                                              : const Color
+                                                                  .fromARGB(
+                                                                  255,
+                                                                  50,
+                                                                  50,
+                                                                  60,
+                                                                ),
+                                                          child: Center(
+                                                            child: Icon(
+                                                              Icons
+                                                                  .broken_image,
+                                                              color: Theme.of(
+                                                                        context,
+                                                                      ).brightness ==
+                                                                      Brightness
+                                                                          .light
+                                                                  ? Colors.black
+                                                                  : Theme.of(
+                                                                      context,
+                                                                    )
+                                                                      .colorScheme
+                                                                      .surface,
+                                                              size: 60,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
                                                     ),
-                                              child: Center(
-                                                child: Icon(
-                                                  Icons.broken_image,
-                                                  color: Theme.of(context)
-                                                              .brightness ==
-                                                          Brightness.light
-                                                      ? Colors.black
-                                                      : Theme.of(context)
-                                                          .colorScheme
-                                                          .surface,
-                                                  size: 60,
+                                            ),
+                                            Expanded(
+                                              flex: 4,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 8,
+                                                  right: 12,
+                                                  left: 12,
+                                                  bottom: 8,
+                                                ),
+                                                child: HyphenatedText(
+                                                  dish.title,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: Theme.of(context)
+                                                                .brightness ==
+                                                            Brightness.light
+                                                        ? Colors.black
+                                                        : Colors.white,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (isSelected)
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: Container(
+                                                color: primaryColor.withValues(
+                                                  alpha: 0.14,
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                ),
-                                Expanded(
-                                  flex: 4,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: 8,
-                                      right: 12,
-                                      left: 12,
-                                      bottom: 8,
-                                    ),
-                                    child: HyphenatedText(
-                                      dish.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color:
-                                            Theme.of(context).brightness ==
-                                                    Brightness.light
-                                                ? Colors.black
-                                                : Colors.white,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                        if (isSelectionMode)
+                                          Positioned(
+                                            top: 8,
+                                            right: 8,
+                                            child: Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: isSelected
+                                                    ? primaryColor
+                                                    : Colors.black.withValues(
+                                                        alpha: 0.4,
+                                                      ),
+                                                border: Border.all(
+                                                  color: Colors.white,
+                                                  width: 2,
+                                                ),
+                                              ),
+                                              child: isSelected
+                                                  ? const Icon(
+                                                      Icons.check,
+                                                      size: 16,
+                                                      color: Colors.white,
+                                                    )
+                                                  : null,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
+                                );
                               },
                               childCount: filteredDishes.length,
                             ),
@@ -449,25 +537,26 @@ class _DishesPageState extends State<DishesPage> {
             ),
           ],
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: FloatingActionButton(
-              onPressed: () => widget.onAdd(),
-              shape: const CircleBorder(),
-              child: Icon(
-                Icons.add,
-                color: Theme.of(context).brightness == Brightness.light
-                    ? Colors.white
-                    : Colors.black,
-                size: 36,
+        if (widget.selectedDishIds.isEmpty)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: SizedBox(
+              width: 60,
+              height: 60,
+              child: FloatingActionButton(
+                onPressed: () => widget.onAdd(),
+                shape: const CircleBorder(),
+                child: Icon(
+                  Icons.add,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? Colors.white
+                      : Colors.black,
+                  size: 36,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
