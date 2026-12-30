@@ -14,6 +14,7 @@ import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
+import 'package:what2eat/widgets/dish_image_picker_sheet.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 void main() {
@@ -798,5 +799,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pasta'), findsOneWidget);
     expect(find.text('Curry'), findsOneWidget);
+  });
+
+  testWidgets('New dish dialog uses image icon button and full-width save button', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'saved_dishes': <String>[]});
+
+    await tester.pumpWidget(const What2EatApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Neues Gericht'), findsOneWidget);
+    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.add_a_photo_outlined), findsNothing);
+    expect(find.text('Gericht speichern'), findsOneWidget);
+    expect(find.text('Tags'), findsOneWidget);
+  });
+
+  testWidgets('DishImagePickerSheet shows Foto aufnehmen and Rezept scannen above Galerie', (
+    WidgetTester tester,
+  ) async {
+    DishImagePickerResult? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showDishImagePickerSheet(
+                    context,
+                    autoLoadGallery: false,
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bild hinzufügen'), findsOneWidget);
+    expect(find.text('Foto aufnehmen'), findsOneWidget);
+    expect(find.text('Rezept scannen'), findsOneWidget);
+    expect(find.text('Galerie'), findsOneWidget);
+
+    // Quick actions are above the Galerie section
+    final cameraY = tester.getCenter(find.text('Foto aufnehmen')).dy;
+    final scanY = tester.getCenter(find.text('Rezept scannen')).dy;
+    final galleryY = tester.getCenter(find.text('Galerie')).dy;
+    expect(cameraY, lessThan(galleryY));
+    expect(scanY, lessThan(galleryY));
+
+    await tester.tap(find.text('Rezept scannen'));
+    await tester.pumpAndSettle();
+    expect(result?.action, DishImagePickerAction.scanRecipe);
+
+    // Open again and tap Foto aufnehmen
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Foto aufnehmen'));
+    await tester.pumpAndSettle();
+    expect(result?.action, DishImagePickerAction.camera);
   });
 }

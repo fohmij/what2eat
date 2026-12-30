@@ -2,7 +2,7 @@ name: what2eat
 description: "A new Flutter project."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.7.0+23
+version: 1.8.0+24
 
 environment:
   sdk: ^3.9.2
@@ -13,6 +13,8 @@ dependencies:
   archive: ^4.0.9
   file_picker: ^10.3.10
   image_picker: ^0.8.7+5
+  photo_manager: ^3.12.0
+  photo_manager_image_provider: ^2.2.0
   shared_preferences: ^2.1.5
   cupertino_icons: ^1.0.8
   flutter_native_splash: ^2.4.0

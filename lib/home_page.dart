@@ -16,10 +16,9 @@ import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/theme/app_theme.dart';
+import 'package:what2eat/widgets/dish_image_picker_sheet.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-
-enum _DishMediaAction { gallery, camera, scanRecipe }
 
 enum _DescriptionImportAction { scanRecipe, importFromUrl }
 
@@ -365,6 +364,32 @@ class _MetaHomePageState extends State<MetaHomePage> {
     super.dispose();
   }
 
+  Future<void> _saveSelectedImageFile(
+    String sourcePath,
+    void Function(void Function()) setModalState,
+  ) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final imagesDir = Directory('${appDir.path}/images');
+    if (!await imagesDir.exists()) {
+      await imagesDir.create(recursive: true);
+    }
+
+    final ext = p.extension(sourcePath).isNotEmpty
+        ? p.extension(sourcePath)
+        : '.jpg';
+    final fileName = '${DateTime.now().microsecondsSinceEpoch}$ext';
+
+    final savedImage = await File(
+      sourcePath,
+    ).copy('${imagesDir.path}/$fileName');
+
+    if (!mounted) return;
+    setModalState(() {
+      _selectedImagePath = savedImage.path;
+      _imageUrlController.clear();
+    });
+  }
+
   Future<void> _pickImage(
     ImageSource source,
     void Function(void Function()) setModalState,
@@ -376,25 +401,33 @@ class _MetaHomePageState extends State<MetaHomePage> {
     );
 
     if (picked == null) return;
+    await _saveSelectedImageFile(picked.path, setModalState);
+  }
 
-    final appDir = await getApplicationDocumentsDirectory();
+  Future<void> _openDishImagePicker(
+    void Function(void Function()) setModalState,
+  ) async {
+    if (_isScanningRecipe || _isImportingRecipeUrl) return;
 
-    final imagesDir = Directory('${appDir.path}/images');
-    if (!await imagesDir.exists()) {
-      await imagesDir.create(recursive: true);
+    final result = await showDishImagePickerSheet(
+      context,
+      title: 'Bild hinzufügen',
+      showScanRecipeOption: true,
+    );
+    if (result == null || !mounted) return;
+
+    switch (result.action) {
+      case DishImagePickerAction.file:
+        if (result.filePath != null) {
+          await _saveSelectedImageFile(result.filePath!, setModalState);
+        }
+      case DishImagePickerAction.camera:
+        await _pickImage(ImageSource.camera, setModalState);
+      case DishImagePickerAction.systemGallery:
+        await _pickImage(ImageSource.gallery, setModalState);
+      case DishImagePickerAction.scanRecipe:
+        await _scanRecipeDescription(setModalState);
     }
-
-    final fileName =
-        '${DateTime.now().microsecondsSinceEpoch}${p.extension(picked.path)}';
-
-    final savedImage = await File(
-      picked.path,
-    ).copy('${imagesDir.path}/$fileName');
-
-    setModalState(() {
-      _selectedImagePath = savedImage.path;
-      _imageUrlController.clear();
-    });
   }
 
   Future<void> _scanRecipeDescription(
@@ -402,46 +435,41 @@ class _MetaHomePageState extends State<MetaHomePage> {
   ) async {
     if (_isScanningRecipe) return;
 
-    final source = await showDialog<ImageSource>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Rezept scannen'),
-        content: const Text(
-          'Wähle aus, ob du ein Rezept abfotografieren oder aus der Galerie auswählen möchtest.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton.icon(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(ImageSource.gallery),
-            icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('Galerie'),
-          ),
-          FilledButton.icon(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(ImageSource.camera),
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Kamera'),
-          ),
-        ],
-      ),
+    final result = await showDishImagePickerSheet(
+      context,
+      title: 'Rezept scannen',
+      showScanRecipeOption: false,
     );
 
-    if (source == null || !mounted) return;
+    if (result == null || !mounted) return;
 
-    final picked = await _picker.pickImage(
-      source: source,
-      maxWidth: 2400,
-      maxHeight: 2400,
-    );
-    if (picked == null || !mounted) return;
+    String? imagePath;
+    switch (result.action) {
+      case DishImagePickerAction.file:
+        imagePath = result.filePath;
+      case DishImagePickerAction.camera:
+        final picked = await _picker.pickImage(
+          source: ImageSource.camera,
+          maxWidth: 2400,
+          maxHeight: 2400,
+        );
+        imagePath = picked?.path;
+      case DishImagePickerAction.systemGallery:
+        final picked = await _picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 2400,
+          maxHeight: 2400,
+        );
+        imagePath = picked?.path;
+      case DishImagePickerAction.scanRecipe:
+        return;
+    }
+
+    if (imagePath == null || !mounted) return;
 
     setModalState(() => _isScanningRecipe = true);
     try {
-      final scannedText = await RecipeOcr.recognizeFromFile(picked.path);
+      final scannedText = await RecipeOcr.recognizeFromFile(imagePath);
       if (!mounted) return;
       if (scannedText.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -645,16 +673,31 @@ class _MetaHomePageState extends State<MetaHomePage> {
     _prepareDishForm(dish);
     await showModalBottomSheet<void>(
       isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final colors = Theme.of(context).colorScheme;
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom,
               ),
-              child: SingleChildScrollView(
-                child: _buildAddDishForm(setModalState),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+                child: Material(
+                  color: colors.surface,
+                  child: SafeArea(
+                    top: false,
+                    child: SingleChildScrollView(
+                      child: _buildAddDishForm(setModalState),
+                    ),
+                  ),
+                ),
               ),
             );
           },
@@ -1274,132 +1317,165 @@ class _MetaHomePageState extends State<MetaHomePage> {
   }
 
   Widget _buildAddDishForm(void Function(void Function()) setModalState) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final hasImage =
+        _selectedImagePath != null ||
+        _imageUrlController.text.trim().isNotEmpty;
+    final fieldFillColor = isDark
+        ? const Color(0xFF222230)
+        : const Color(0xFFF6F7F9);
+    final fieldBorderColor = isDark
+        ? const Color(0xFF3A3A4A)
+        : const Color(0xFFDADEE4);
+    final mutedLabelColor = isDark
+        ? const Color(0xFFA8A8B8)
+        : const Color(0xFF666B73);
+
+    InputDecoration buildFieldDecoration({
+      required String labelText,
+      bool alignLabelWithHint = false,
+      EdgeInsetsGeometry? contentPadding,
+    }) {
+      return InputDecoration(
+        labelText: labelText,
+        alignLabelWithHint: alignLabelWithHint,
+        filled: true,
+        fillColor: fieldFillColor,
+        contentPadding:
+            contentPadding ??
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: fieldBorderColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: fieldBorderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colors.primary, width: 1.8),
+        ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14.0),
-              child: Container(
-                height: 4,
-                width: 48,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? Colors.grey
-                      : const Color.fromARGB(255, 75, 75, 75),
-                  borderRadius: BorderRadius.circular(4),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 6),
+                child: Container(
+                  height: 4,
+                  width: 44,
+                  decoration: BoxDecoration(
+                    color: colors.onSurfaceVariant.withAlpha(120),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
             ),
-            Text(
-              _isEditing ? 'Gericht bearbeiten' : 'Neues Gericht',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w400),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _isEditing ? 'Gericht bearbeiten' : 'Neues Gericht',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Schließen',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
             Divider(
               height: 16,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? const Color.fromARGB(255, 202, 202, 202)
-                  : const Color.fromARGB(255, 65, 65, 65),
+              color: isDark ? const Color(0xFF343444) : const Color(0xFFE6E9EE),
             ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            const SizedBox(height: 8),
+            if (hasImage) ...[
+              Stack(
                 children: [
-                  ..._allTags.map((tag) {
-                    final isSelected = _selectedTags.contains(tag);
-
-                    return GestureDetector(
-                      onLongPress: () async {
-                        final confirm = await _confirmDeleteTag(tag);
-                        if (!confirm) return;
-
-                        setModalState(() {
-                          _allTags.remove(tag);
-                          _selectedTags.remove(tag);
-                        });
-                      },
-                      child: FilterChip(
-                        label: Text(tag),
-                        selected: isSelected,
-                        showCheckmark: false,
-                        onSelected: (selected) {
+                  GestureDetector(
+                    onTap: () => _openDishImagePicker(setModalState),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child:
+                          _selectedImagePath != null &&
+                              File(_selectedImagePath!).existsSync()
+                          ? Image.file(
+                              File(_selectedImagePath!),
+                              height: 190,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            )
+                          : Image.network(
+                              _imageUrlController.text.trim(),
+                              height: 190,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                    height: 190,
+                                    width: double.infinity,
+                                    color: fieldFillColor,
+                                    child: const Center(
+                                      child: Icon(
+                                        Icons.broken_image_outlined,
+                                        size: 48,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Material(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        tooltip: 'Bild entfernen',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
                           setModalState(() {
-                            if (selected) {
-                              _selectedTags.add(tag);
-                            } else {
-                              _selectedTags.remove(tag);
-                            }
+                            _selectedImagePath = null;
+                            _imageUrlController.clear();
                           });
                         },
+                        icon: const Icon(
+                          Icons.close,
+                          size: 18,
+                          color: Colors.white,
+                        ),
                       ),
-                    );
-                  }),
-
-                  ActionChip(
-                    label: Icon(
-                      Icons.add,
-                      color: Color.fromARGB(255, 41, 95, 44),
                     ),
-                    labelStyle: TextStyle(color: Colors.grey),
-                    onPressed: () {
-                      _showAddTagDialog(setModalState);
-                    },
-                    padding: EdgeInsets.zero,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            if (_selectedImagePath != null ||
-                _imageUrlController.text.trim().isNotEmpty)
-              Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child:
-                        _selectedImagePath != null &&
-                            File(_selectedImagePath!).existsSync()
-                        ? Image.file(
-                            File(_selectedImagePath!),
-                            height: 200,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          )
-                        : Image.network(
-                            _imageUrlController.text.trim(),
-                            height: 200,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Container(
-                                  height: 200,
-                                  width: double.infinity,
-                                  color: Colors.grey.shade300,
-                                  child: const Center(
-                                    child: Icon(Icons.broken_image, size: 60),
-                                  ),
-                                ),
-                          ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ),
-            const SizedBox(width: 16),
+              const SizedBox(height: 14),
+            ],
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: _titleController,
-                    decoration: InputDecoration(
-                      labelText: 'Titel',
-                      border: const OutlineInputBorder(),
-                    ),
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: buildFieldDecoration(labelText: 'Titel'),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
                         return 'Bitte gib einen Titel ein.';
@@ -1409,92 +1485,121 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                PopupMenuButton<_DishMediaAction>(
-                  enabled: !_isScanningRecipe,
-                  onSelected: (action) {
-                    switch (action) {
-                      case _DishMediaAction.gallery:
-                        _pickImage(ImageSource.gallery, setModalState);
-                      case _DishMediaAction.camera:
-                        _pickImage(ImageSource.camera, setModalState);
-                      case _DishMediaAction.scanRecipe:
-                        _scanRecipeDescription(setModalState);
-                    }
-                  },
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: isDark ? AppTheme.grey600 : AppTheme.grey200,
-                      width: 1,
-                    ),
-                  ),
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: _DishMediaAction.gallery,
-                      child: Row(
-                        children: [
-                          Icon(Icons.photo_library, color: Colors.grey),
-                          SizedBox(width: 12),
-                          Text('Galerie'),
-                        ],
+                Tooltip(
+                  message: 'Bild hinzufügen',
+                  child: Material(
+                    color: hasImage
+                        ? colors.primary.withValues(alpha: isDark ? 0.28 : 0.16)
+                        : fieldFillColor,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: hasImage
+                            ? colors.primary.withValues(alpha: 0.55)
+                            : fieldBorderColor,
                       ),
                     ),
-                    const PopupMenuItem(
-                      value: _DishMediaAction.camera,
-                      child: Row(
-                        children: [
-                          Icon(Icons.camera_alt, color: Colors.grey),
-                          SizedBox(width: 12),
-                          Text('Kamera'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem(
-                      value: _DishMediaAction.scanRecipe,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.document_scanner_outlined,
-                            color: Colors.grey,
-                          ),
-                          SizedBox(width: 12),
-                          Text('Rezept scannen'),
-                        ],
-                      ),
-                    ),
-                  ],
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Theme.of(context).brightness == Brightness.light
-                          ? const Color.fromARGB(255, 202, 202, 202)
-                          : const Color.fromARGB(255, 65, 65, 65),
-                    ),
-                    child: _isScanningRecipe
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _isScanningRecipe || _isImportingRecipeUrl
+                          ? null
+                          : () => _openDishImagePicker(setModalState),
+                      child: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: _isScanningRecipe
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                ),
+                              )
+                            : Icon(
+                                Icons.image_outlined,
+                                size: 24,
+                                color: hasImage
+                                    ? colors.primary
+                                    : (isDark
+                                          ? const Color(0xFFD8D8E4)
+                                          : const Color(0xFF424242)),
                               ),
-                            ),
-                          )
-                        : IconButton(
-                            onPressed: null,
-                            icon: const Icon(
-                              Icons.add_a_photo_outlined,
-                              color: Colors.white,
-                            ),
-                            color: Colors.grey,
-                            highlightColor: Colors.green,
-                          ),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Tags',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: mutedLabelColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ..._allTags.map((tag) {
+                  final isSelected = _selectedTags.contains(tag);
+
+                  return GestureDetector(
+                    onLongPress: () async {
+                      final confirm = await _confirmDeleteTag(tag);
+                      if (!confirm) return;
+
+                      setModalState(() {
+                        _allTags.remove(tag);
+                        _selectedTags.remove(tag);
+                      });
+                    },
+                    child: FilterChip(
+                      label: Text(tag),
+                      selected: isSelected,
+                      showCheckmark: false,
+                      side: BorderSide.none,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (selected) {
+                        setModalState(() {
+                          if (selected) {
+                            _selectedTags.add(tag);
+                          } else {
+                            _selectedTags.remove(tag);
+                          }
+                        });
+                      },
+                    ),
+                  );
+                }),
+                ActionChip(
+                  avatar: Icon(Icons.add, size: 16, color: colors.primary),
+                  label: Text(
+                    'Tag',
+                    style: TextStyle(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  side: BorderSide(
+                    color: colors.primary.withValues(alpha: 0.4),
+                  ),
+                  backgroundColor: colors.primary.withValues(
+                    alpha: isDark ? 0.14 : 0.08,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onPressed: () => _showAddTagDialog(setModalState),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -1502,18 +1607,17 @@ class _MetaHomePageState extends State<MetaHomePage> {
               children: [
                 TextFormField(
                   controller: _descriptionController,
-                  decoration: const InputDecoration(
+                  decoration: buildFieldDecoration(
                     labelText: 'Beschreibung (optional)',
-                    border: OutlineInputBorder(),
                     alignLabelWithHint: true,
-                    contentPadding: EdgeInsets.fromLTRB(12, 12, 48, 12),
+                    contentPadding: const EdgeInsets.fromLTRB(14, 14, 52, 14),
                   ),
                   minLines: 4,
                   maxLines: 10,
                 ),
                 Positioned(
-                  top: 4,
-                  right: 4,
+                  top: 6,
+                  right: 6,
                   child: PopupMenuButton<_DescriptionImportAction>(
                     tooltip: 'Rezept importieren',
                     enabled: !_isScanningRecipe && !_isImportingRecipeUrl,
@@ -1532,17 +1636,17 @@ class _MetaHomePageState extends State<MetaHomePage> {
                         width: 1,
                       ),
                     ),
-                    itemBuilder: (context) => const [
+                    itemBuilder: (context) => [
                       PopupMenuItem(
                         value: _DescriptionImportAction.scanRecipe,
                         child: Row(
                           children: [
                             Icon(
                               Icons.document_scanner_outlined,
-                              color: Colors.grey,
+                              color: colors.primary,
                             ),
-                            SizedBox(width: 12),
-                            Text('Rezept scannen (Foto)'),
+                            const SizedBox(width: 12),
+                            const Text('Rezept scannen (Foto)'),
                           ],
                         ),
                       ),
@@ -1550,9 +1654,9 @@ class _MetaHomePageState extends State<MetaHomePage> {
                         value: _DescriptionImportAction.importFromUrl,
                         child: Row(
                           children: [
-                            Icon(Icons.link, color: Colors.grey),
-                            SizedBox(width: 12),
-                            Text('Aus URL importieren'),
+                            Icon(Icons.link, color: colors.primary),
+                            const SizedBox(width: 12),
+                            const Text('Aus URL importieren'),
                           ],
                         ),
                       ),
@@ -1563,7 +1667,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
                       decoration: BoxDecoration(
                         color: isDark
                             ? const Color(0xFF2E2E3D)
-                            : const Color(0xFFECEEF1),
+                            : const Color(0xFFE7EAEF),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: (_isScanningRecipe || _isImportingRecipeUrl)
@@ -1583,29 +1687,26 @@ class _MetaHomePageState extends State<MetaHomePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            Container(
-              height: 70,
-              width: 70,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(50),
-                color: Colors.transparent,
-                border: Border.all(
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? Colors.grey.withAlpha(150)
-                      : Colors.grey.withAlpha(50),
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _saveDish,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                icon: const Icon(Icons.check),
+                label: Text(
+                  _isEditing ? 'Änderungen speichern' : 'Gericht speichern',
                 ),
               ),
-              child: IconButton(
-                onPressed: _saveDish,
-                icon: const Icon(Icons.save),
-                color: Theme.of(context).brightness == Brightness.light
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.primary,
-                iconSize: 28,
-              ),
             ),
-            const SizedBox(height: 50),
           ],
         ),
       ),
