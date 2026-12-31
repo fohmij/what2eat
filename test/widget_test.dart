@@ -953,4 +953,59 @@ void main() {
     final truncated = tester.widget<Text>(find.textContaining('Kurz'));
     expect(truncated.textSpan!.toPlainText(), 'Kurz\nText darunter');
   });
+
+  testWidgets('DishDetailSheet shows direct edit button at top-right of description', (
+    WidgetTester tester,
+  ) async {
+    DishDetailResult? sheetResult;
+    final dish = Dish(
+      id: 'edit-desc-1',
+      title: 'Pasta',
+      description: 'Leckere Pasta mit Tomatensauce',
+      imageUrl: '',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  sheetResult = await showModalBottomSheet<DishDetailResult>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => DishDetailSheet(
+                      dish: dish,
+                      onConfirmDelete: (_) async => false,
+                      onDelete: (_) async {},
+                      onToggleSaved: (_, __) async {},
+                      onScheduleDish: (_) async {},
+                    ),
+                  );
+                },
+                child: const Text('Details öffnen'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Details öffnen'));
+    await tester.pumpAndSettle();
+
+    final editIcon = find.byIcon(Icons.edit_outlined);
+    expect(editIcon, findsOneWidget);
+
+    final descriptionRect = tester.getRect(
+      find.text('Leckere Pasta mit Tomatensauce'),
+    );
+    final editRect = tester.getRect(editIcon);
+    expect(editRect.left, greaterThan(descriptionRect.left));
+
+    await tester.tap(editIcon);
+    await tester.pumpAndSettle();
+    expect(sheetResult, DishDetailResult.edit);
+  });
 }

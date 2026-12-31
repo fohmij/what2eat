@@ -285,9 +285,40 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
                         ),
                         if (dish.description.trim().isNotEmpty) ...[
                           const SizedBox(height: 22),
-                          DishDescription(
-                            description: dish.description,
-                            style: theme.textTheme.bodyLarge,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: DishDescription(
+                                  description: dish.description,
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                onPressed: _isDeleting
+                                    ? null
+                                    : () => Navigator.of(
+                                          sheetContext,
+                                        ).pop(DishDetailResult.edit),
+                                tooltip: 'Bearbeiten',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                style: const ButtonStyle(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 20,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 24),
