@@ -2,8 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Shows a dish description, retaining list / emphasis formatting and making
-/// web addresses tappable. The editable description itself remains plain text.
+/// Shows a dish description, retaining heading, list, and emphasis formatting
+/// and making web addresses tappable. The editable description itself remains
+/// plain text.
 class DishDescription extends StatefulWidget {
   const DishDescription({
     super.key,
@@ -23,10 +24,15 @@ class DishDescription extends StatefulWidget {
 }
 
 class _DescriptionLine {
-  const _DescriptionLine({required this.text, required this.isBullet});
+  const _DescriptionLine({
+    required this.text,
+    required this.isBullet,
+    this.headingLevel,
+  });
 
   final String text;
   final bool isBullet;
+  final int? headingLevel;
 }
 
 class _DishDescriptionState extends State<DishDescription> {
@@ -130,10 +136,20 @@ class _DishDescriptionState extends State<DishDescription> {
         if (i > 0) {
           combinedSpans.add(const TextSpan(text: '\n'));
         }
-        if (lines[i].isBullet) {
+        final line = lines[i];
+        if (line.isBullet) {
           combinedSpans.add(const TextSpan(text: '• '));
         }
-        combinedSpans.addAll(_formattedSpans(lines[i].text));
+        if (line.headingLevel != null) {
+          combinedSpans.add(
+            TextSpan(
+              style: _styleForLine(line, baseStyle),
+              children: _formattedSpans(line.text),
+            ),
+          );
+        } else {
+          combinedSpans.addAll(_formattedSpans(line.text));
+        }
       }
 
       return LayoutBuilder(
@@ -164,32 +180,79 @@ class _DishDescriptionState extends State<DishDescription> {
 
     final Widget descriptionBody;
     if (lines.length == 1 && !lines.first.isBullet) {
-      descriptionBody = _formattedText(lines.first.text, baseStyle);
+      descriptionBody = _formattedText(
+        lines.first.text,
+        _styleForLine(lines.first, baseStyle),
+      );
     } else {
       descriptionBody = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: lines.map((line) {
-          if (!line.isBullet) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: _formattedText(line.text, baseStyle),
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('• ', style: baseStyle),
-                Expanded(child: _formattedText(line.text, baseStyle)),
-              ],
-            ),
-          );
-        }).toList(),
+        children: [
+          for (var i = 0; i < lines.length; i++)
+            _buildLineWidget(lines[i], i, baseStyle),
+        ],
       );
     }
 
     return descriptionBody;
+  }
+
+  Widget _buildLineWidget(
+    _DescriptionLine line,
+    int index,
+    TextStyle? baseStyle,
+  ) {
+    if (line.headingLevel != null) {
+      final topPadding = index == 0
+          ? 0.0
+          : switch (line.headingLevel) {
+              1 => 10.0,
+              2 => 8.0,
+              _ => 6.0,
+            };
+      final bottomPadding = line.headingLevel == 1 ? 6.0 : 4.0;
+      return Padding(
+        padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
+        child: _formattedText(line.text, _styleForLine(line, baseStyle)),
+      );
+    }
+
+    if (!line.isBullet) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: _formattedText(line.text, baseStyle),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('• ', style: baseStyle),
+          Expanded(child: _formattedText(line.text, baseStyle)),
+        ],
+      ),
+    );
+  }
+
+  TextStyle? _styleForLine(_DescriptionLine line, TextStyle? baseStyle) {
+    final level = line.headingLevel;
+    if (level == null) return baseStyle;
+
+    final baseFontSize = baseStyle?.fontSize ?? 16.0;
+    final scale = switch (level) {
+      1 => 1.375,
+      2 => 1.2,
+      _ => 1.075,
+    };
+    final weight = level == 3 ? FontWeight.w600 : FontWeight.w700;
+
+    return (baseStyle ?? const TextStyle()).copyWith(
+      fontSize: baseFontSize * scale,
+      fontWeight: weight,
+      height: 1.3,
+    );
   }
 
   Widget _formattedText(String text, TextStyle? style) {
@@ -296,17 +359,28 @@ class _DishDescriptionState extends State<DishDescription> {
 
   List<_DescriptionLine> _parseDescription(String description) {
     final normalized = description.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final headingPattern = RegExp(r'^\s*(#{1,3})\s+(.+)$');
     final bulletPattern = RegExp(r'^\s*[-–—]\s*(.+)$');
     final rawLines = normalized.split('\n');
-    final hasBullets = rawLines.any(
-      (line) => bulletPattern.hasMatch(line.trim()),
-    );
+    final hasStructuredLines = rawLines.any((line) {
+      final trimmed = line.trim();
+      return headingPattern.hasMatch(trimmed) ||
+          bulletPattern.hasMatch(trimmed);
+    });
 
-    if (hasBullets) {
+    if (hasStructuredLines) {
       return rawLines
           .map((line) {
             final trimmed = line.trim();
             if (trimmed.isEmpty) return null;
+            final heading = headingPattern.firstMatch(trimmed);
+            if (heading != null) {
+              return _DescriptionLine(
+                text: heading.group(2)!.trim(),
+                isBullet: false,
+                headingLevel: heading.group(1)!.length,
+              );
+            }
             final bullet = bulletPattern.firstMatch(trimmed);
             return _DescriptionLine(
               text: bullet == null ? trimmed : bullet.group(1)!.trim(),

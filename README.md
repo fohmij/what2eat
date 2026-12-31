@@ -8,7 +8,7 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 
 ## ✨ Features
 
-- 📋 Add & edit dishes in a clean, Material 3 bottom sheet with image preview (including quick remove/replace), tags, search & description
+- 📋 Add & edit dishes in a clean, Material 3 bottom sheet with image preview (including quick remove/replace), tags, search & rich descriptions supporting `#` / `##` / `###` headings, bullet lists, `*bold*` / `_italic_` emphasis, and clickable links
 - 🖼️ Inline **Bild hinzufügen** gallery sheet: browse recent gallery photos directly in a 4-column grid, with **Foto aufnehmen** and **Rezept scannen** quick actions right at the top
 - 📸 Scan recipes from camera or directly from the inline gallery via **Google ML Kit** text recognition and append to the dish description
 - 🔗 Import recipes directly from **URLs** (`schema.org/Recipe` JSON-LD, Microdata & OpenGraph fallback, plus automatic in-app browser fallback for bot-protected/JS-rendered sites like REWE) via the top-right import button in the description box (auto-fills empty title, image & formatted description with ingredients, steps, and source link)

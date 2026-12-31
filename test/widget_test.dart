@@ -14,6 +14,7 @@ import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
+import 'package:what2eat/widgets/dish_description.dart';
 import 'package:what2eat/widgets/dish_image_picker_sheet.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
@@ -869,5 +870,87 @@ void main() {
     await tester.tap(find.text('Foto aufnehmen'));
     await tester.pumpAndSettle();
     expect(result?.action, DishImagePickerAction.camera);
+  });
+
+  testWidgets('DishDescription renders #, ##, and ### headings with hierarchy', (
+    WidgetTester tester,
+  ) async {
+    const description =
+        '# Haupttitel\n'
+        '## Zutaten\n'
+        '- 200 g Nudeln\n'
+        '### Tipps\n'
+        'Normaler Text\n'
+        '#vegan\n'
+        '#### Keine Überschrift';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DishDescription(
+            description: description,
+            style: TextStyle(fontSize: 16),
+          ),
+        ),
+      ),
+    );
+
+    final h1Text = tester.widget<Text>(find.text('Haupttitel'));
+    final h2Text = tester.widget<Text>(find.text('Zutaten'));
+    final h3Text = tester.widget<Text>(find.text('Tipps'));
+    final bodyText = tester.widget<Text>(find.text('Normaler Text'));
+    final hashtagText = tester.widget<Text>(find.text('#vegan'));
+    final h4Text = tester.widget<Text>(find.text('#### Keine Überschrift'));
+
+    final h1Style = h1Text.textSpan!.style!;
+    final h2Style = h2Text.textSpan!.style!;
+    final h3Style = h3Text.textSpan!.style!;
+    final bodyStyle = bodyText.textSpan!.style!;
+
+    expect(h1Style.fontSize!, greaterThan(h2Style.fontSize!));
+    expect(h2Style.fontSize!, greaterThan(h3Style.fontSize!));
+    expect(h3Style.fontSize!, greaterThan(bodyStyle.fontSize!));
+    expect(h1Style.fontWeight, FontWeight.w700);
+    expect(h2Style.fontWeight, FontWeight.w700);
+    expect(h3Style.fontWeight, FontWeight.w600);
+
+    // Bullet item, hashtag without space, and #### stay regular body text
+    expect(find.text('200 g Nudeln'), findsOneWidget);
+    expect(hashtagText.textSpan!.style!.fontSize, 16);
+    expect(h4Text.textSpan!.style!.fontSize, 16);
+  });
+
+  testWidgets('DishDescription renders single heading and truncateToFit headings', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              DishDescription(
+                description: '# Einzeltitel',
+                style: TextStyle(fontSize: 16),
+              ),
+              SizedBox(
+                height: 100,
+                child: DishDescription(
+                  description: '## Kurz\nText darunter',
+                  style: TextStyle(fontSize: 16),
+                  truncateToFit: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final singleHeading = tester.widget<Text>(find.text('Einzeltitel'));
+    expect(singleHeading.textSpan!.style!.fontSize!, greaterThan(16));
+    expect(singleHeading.textSpan!.style!.fontWeight, FontWeight.w700);
+
+    final truncated = tester.widget<Text>(find.textContaining('Kurz'));
+    expect(truncated.textSpan!.toPlainText(), 'Kurz\nText darunter');
   });
 }
