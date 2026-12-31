@@ -189,7 +189,7 @@ class _DishDescriptionState extends State<DishDescription> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < lines.length; i++)
-            _buildLineWidget(lines[i], i, baseStyle),
+            _buildLineWidget(lines, i, baseStyle),
         ],
       );
     }
@@ -198,10 +198,11 @@ class _DishDescriptionState extends State<DishDescription> {
   }
 
   Widget _buildLineWidget(
-    _DescriptionLine line,
+    List<_DescriptionLine> lines,
     int index,
     TextStyle? baseStyle,
   ) {
+    final line = lines[index];
     if (line.headingLevel != null) {
       final topPadding = index == 0
           ? 0.0
@@ -224,8 +225,9 @@ class _DishDescriptionState extends State<DishDescription> {
       );
     }
 
+    final nextIsBullet = index + 1 < lines.length && lines[index + 1].isBullet;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: EdgeInsets.only(bottom: nextIsBullet ? 2 : 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -360,7 +362,9 @@ class _DishDescriptionState extends State<DishDescription> {
   List<_DescriptionLine> _parseDescription(String description) {
     final normalized = description.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final headingPattern = RegExp(r'^\s*(#{1,3})\s+(.+)$');
-    final bulletPattern = RegExp(r'^\s*[-–—]\s*(.+)$');
+    // Match '-' / '–' / '—' bullets as well as '* ' bullets (requiring space
+    // after '*' so '*bold*' emphasis lines are not turned into bullets).
+    final bulletPattern = RegExp(r'^\s*(?:[-–—]\s*|\*\s+)(.+)$');
     final rawLines = normalized.split('\n');
     final hasStructuredLines = rawLines.any((line) {
       final trimmed = line.trim();

@@ -1008,4 +1008,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(sheetResult, DishDetailResult.edit);
   });
+
+  testWidgets('DishDescription supports * bullets with tighter vertical spacing and keeps *bold*', (
+    WidgetTester tester,
+  ) async {
+    const description =
+        '*Zutaten*\n'
+        '* 200 g Nudeln\n'
+        '* 1 Dose Tomaten\n'
+        '- Basilikum\n'
+        'Guten Appetit!';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DishDescription(
+            description: description,
+            style: TextStyle(fontSize: 16),
+          ),
+        ),
+      ),
+    );
+
+    // Three bullet markers for the three bullet lines (*, *, -)
+    expect(find.text('• '), findsNWidgets(3));
+    expect(find.text('200 g Nudeln'), findsOneWidget);
+    expect(find.text('1 Dose Tomaten'), findsOneWidget);
+    expect(find.text('Basilikum'), findsOneWidget);
+
+    // *Zutaten* without space after * stays bold non-bullet text
+    final boldHeading = tester.widget<Text>(find.text('Zutaten'));
+    final boldChild =
+        (boldHeading.textSpan! as TextSpan).children!.first as TextSpan;
+    expect(boldChild.style?.fontWeight, FontWeight.bold);
+
+    // Vertical gap between consecutive bullets is tighter than after the list
+    final bullet1Bottom = tester.getRect(find.text('200 g Nudeln')).bottom;
+    final bullet2Top = tester.getRect(find.text('1 Dose Tomaten')).top;
+    final bullet3Bottom = tester.getRect(find.text('Basilikum')).bottom;
+    final footerTop = tester.getRect(find.text('Guten Appetit!')).top;
+
+    expect(bullet2Top - bullet1Bottom, closeTo(2.0, 0.5));
+    expect(footerTop - bullet3Bottom, greaterThan(bullet2Top - bullet1Bottom));
+  });
 }
