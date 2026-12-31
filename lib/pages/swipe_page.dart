@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 
 class SwipePage extends StatelessWidget {
   final List<Dish> dishes;
@@ -292,6 +293,7 @@ class SwipePage extends StatelessWidget {
               ? Image.file(File(dish.localImagePath!), fit: BoxFit.cover)
               : Image.network(
                   dish.imageUrl,
+                  headers: RecipeUrlImporter.imageRequestHeaders,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) => Container(
                     color: Colors.grey.shade300,
@@ -391,6 +393,7 @@ class SwipePage extends StatelessWidget {
                     ? Image.file(File(dish.localImagePath!), fit: BoxFit.cover)
                     : Image.network(
                         dish.imageUrl,
+                        headers: RecipeUrlImporter.imageRequestHeaders,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) => Container(
                           color: Colors.grey.shade300,
@@ -602,7 +605,16 @@ class SwipePage extends StatelessWidget {
                                 )
                               : Image.network(
                                   dishes[swipeIndex + level].imageUrl,
+                                  headers:
+                                      RecipeUrlImporter.imageRequestHeaders,
                                   fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(
+                                    color: Colors.grey.shade300,
+                                    child: const Center(
+                                      child: Icon(Icons.broken_image, size: 60),
+                                    ),
+                                  ),
                                 ),
                           Container(
                             decoration: BoxDecoration(

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/dish_description.dart';
 
 enum DishDetailResult { edit }
@@ -137,6 +138,7 @@ class _DishDetailSheetState extends State<DishDetailSheet> {
       borderRadius: BorderRadius.circular(16),
       child: Image.network(
         dish.imageUrl,
+        headers: RecipeUrlImporter.imageRequestHeaders,
         width: double.infinity,
         height: 220,
         fit: BoxFit.cover,

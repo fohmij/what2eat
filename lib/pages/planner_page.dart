@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 
 enum PlannerViewMode { week, month }
 
@@ -220,6 +221,7 @@ class _PlannerPageState extends State<PlannerPage> {
         borderRadius: BorderRadius.circular(10),
         child: Image.network(
           dish.imageUrl,
+          headers: RecipeUrlImporter.imageRequestHeaders,
           width: 44,
           height: 44,
           fit: BoxFit.cover,

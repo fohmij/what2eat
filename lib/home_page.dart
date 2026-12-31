@@ -514,6 +514,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
     ImportedRecipe imported,
     void Function(void Function()) setModalState,
   ) {
+    String? imageUrlToDownload;
     setModalState(() {
       if (_titleController.text.trim().isEmpty &&
           imported.title != null &&
@@ -524,7 +525,8 @@ class _MetaHomePageState extends State<MetaHomePage> {
           _imageUrlController.text.trim().isEmpty &&
           imported.imageUrl != null &&
           imported.imageUrl!.trim().isNotEmpty) {
-        _imageUrlController.text = imported.imageUrl!.trim();
+        imageUrlToDownload = imported.imageUrl!.trim();
+        _imageUrlController.text = imageUrlToDownload!;
       }
 
       final updatedDescription = RecipeOcr.appendDescription(
@@ -536,6 +538,40 @@ class _MetaHomePageState extends State<MetaHomePage> {
         offset: updatedDescription.length,
       );
     });
+
+    if (imageUrlToDownload != null) {
+      _cacheImportedImageLocally(
+        imageUrlToDownload!,
+        imported.sourceUrl,
+        setModalState,
+      );
+    }
+  }
+
+  Future<void> _cacheImportedImageLocally(
+    String imageUrl,
+    String sourceUrl,
+    void Function(void Function()) setModalState,
+  ) async {
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${appDir.path}/images');
+      final savedPath = await RecipeUrlImporter.downloadImage(
+        imageUrl,
+        imagesDir,
+        refererUrl: sourceUrl,
+      );
+      if (savedPath == null || !mounted) return;
+      if (_selectedImagePath == null &&
+          _imageUrlController.text.trim() == imageUrl) {
+        setModalState(() {
+          _selectedImagePath = savedPath;
+          _imageUrlController.clear();
+        });
+      }
+    } catch (_) {
+      // Keep the remote image URL as fallback if local caching fails.
+    }
   }
 
   Future<void> _showModalErrorDialog(String title, String message) async {
@@ -1422,6 +1458,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
                             )
                           : Image.network(
                               _imageUrlController.text.trim(),
+                              headers: RecipeUrlImporter.imageRequestHeaders,
                               height: 190,
                               width: double.infinity,
                               fit: BoxFit.cover,

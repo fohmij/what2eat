@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1050,5 +1051,61 @@ void main() {
 
     expect(bullet2Top - bullet1Bottom, closeTo(2.0, 0.5));
     expect(footerTop - bullet3Bottom, greaterThan(bullet2Top - bullet1Bottom));
+  });
+
+  test('RecipeUrlImporter.downloadImage sends browser headers and saves image locally', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final tempDir = await Directory.systemTemp.createTemp('what2eat_img_test_');
+    try {
+      String? capturedUserAgent;
+      String? capturedReferer;
+      server.listen((request) {
+        capturedUserAgent = request.headers.value(HttpHeaders.userAgentHeader);
+        capturedReferer = request.headers.value(HttpHeaders.refererHeader);
+        if (capturedUserAgent == null || capturedUserAgent!.contains('Dart/')) {
+          request.response.statusCode = HttpStatus.forbidden;
+          request.response.close();
+          return;
+        }
+        if (request.uri.path == '/photo.jpg') {
+          request.response.headers.contentType = ContentType('image', 'jpeg');
+          request.response.add(const [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+          request.response.close();
+        } else {
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('<html>Forbidden</html>');
+          request.response.close();
+        }
+      });
+
+      final imageUrl = 'http://127.0.0.1:${server.port}/photo.jpg';
+      final savedPath = await RecipeUrlImporter.downloadImage(
+        imageUrl,
+        tempDir,
+        refererUrl: 'https://www.gaumenfreundin.de/kartoffel-lauch-suppe/',
+      );
+
+      expect(savedPath, isNotNull);
+      expect(savedPath!.endsWith('.jpg'), isTrue);
+      expect(File(savedPath).existsSync(), isTrue);
+      expect(File(savedPath).readAsBytesSync(), const [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+      expect(capturedUserAgent, RecipeUrlImporter.browserUserAgent);
+      expect(capturedReferer, 'https://www.gaumenfreundin.de/kartoffel-lauch-suppe/');
+
+      // Non-image HTML responses must not be saved
+      final htmlPath = await RecipeUrlImporter.downloadImage(
+        'http://127.0.0.1:${server.port}/error.html',
+        tempDir,
+      );
+      expect(htmlPath, isNull);
+    } finally {
+      HttpOverrides.global = previousOverrides;
+      await server.close(force: true);
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
   });
 }

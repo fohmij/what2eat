@@ -80,6 +80,102 @@ class ImportedRecipe {
 
 class RecipeUrlImporter {
   static const int _maxHtmlBytes = 5 * 1024 * 1024;
+  static const int _maxImageBytes = 10 * 1024 * 1024;
+
+  static const String browserUserAgent =
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
+  /// Browser-like headers for Image.network and image downloads so hosts behind
+  /// Cloudflare or similar CDNs do not block Dart's default User-Agent with 403.
+  static const Map<String, String> imageRequestHeaders = {
+    HttpHeaders.userAgentHeader: browserUserAgent,
+    HttpHeaders.acceptHeader:
+        'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+  };
+
+  static Future<String?> downloadImage(
+    String rawImageUrl,
+    Directory targetDir, {
+    String? refererUrl,
+  }) async {
+    final uri = Uri.tryParse(rawImageUrl.trim());
+    if (uri == null ||
+        !(uri.scheme == 'http' || uri.scheme == 'https') ||
+        uri.host.isEmpty) {
+      return null;
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final request = await client.getUrl(uri);
+      request.followRedirects = true;
+      request.maxRedirects = 5;
+      imageRequestHeaders.forEach(request.headers.set);
+      if (refererUrl != null && refererUrl.trim().isNotEmpty) {
+        request.headers.set(HttpHeaders.refererHeader, refererUrl.trim());
+      }
+
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return null;
+      }
+
+      final mimeType = response.headers.contentType?.mimeType.toLowerCase();
+      if (mimeType != null &&
+          mimeType.isNotEmpty &&
+          !mimeType.startsWith('image/') &&
+          mimeType != 'application/octet-stream') {
+        return null;
+      }
+
+      final bytes = <int>[];
+      await for (final chunk in response) {
+        bytes.addAll(chunk);
+        if (bytes.length > _maxImageBytes) {
+          return null;
+        }
+      }
+      if (bytes.isEmpty) return null;
+
+      if (!await targetDir.exists()) {
+        await targetDir.create(recursive: true);
+      }
+
+      final ext = _imageExtensionFor(mimeType, uri.path);
+      final fileName = '${DateTime.now().microsecondsSinceEpoch}$ext';
+      final file = File('${targetDir.path}/$fileName');
+      await file.writeAsBytes(bytes, flush: true);
+      return file.path;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String _imageExtensionFor(String? mimeType, String urlPath) {
+    switch (mimeType) {
+      case 'image/png':
+        return '.png';
+      case 'image/webp':
+        return '.webp';
+      case 'image/gif':
+        return '.gif';
+      case 'image/jpeg':
+      case 'image/jpg':
+        return '.jpg';
+    }
+    final lowerPath = urlPath.toLowerCase();
+    for (final ext in const ['.jpg', '.jpeg', '.png', '.webp', '.gif']) {
+      if (lowerPath.endsWith(ext)) {
+        return ext == '.jpeg' ? '.jpg' : ext;
+      }
+    }
+    return '.jpg';
+  }
 
   static Uri normalizeUri(String rawUrl) {
     final trimmed = rawUrl.trim();
@@ -118,11 +214,7 @@ class RecipeUrlImporter {
       final request = await client.getUrl(uri);
       request.followRedirects = true;
       request.maxRedirects = 5;
-      request.headers.set(
-        HttpHeaders.userAgentHeader,
-        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
-      );
+      request.headers.set(HttpHeaders.userAgentHeader, browserUserAgent);
       request.headers.set(
         HttpHeaders.acceptHeader,
         'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',

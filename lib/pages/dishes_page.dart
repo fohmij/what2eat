@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
 
 class DishesPage extends StatefulWidget {
@@ -413,6 +414,9 @@ class _DishesPageState extends State<DishesPage> {
                                                       ),
                                                       child: Image.network(
                                                         dish.imageUrl,
+                                                        headers:
+                                                            RecipeUrlImporter
+                                                                .imageRequestHeaders,
                                                         fit: BoxFit.cover,
                                                         errorBuilder: (
                                                           context,
