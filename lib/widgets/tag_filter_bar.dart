@@ -50,12 +50,11 @@ class TagFilterUtils {
   }
 }
 
-/// Horizontal scrollable tag filter bar supporting 3 states per tag:
-/// - Neutral (unselected)
-/// - Included (1st tap, green highlight)
-/// - Excluded (2nd tap, red highlight with block icon)
-/// - Neutral again (3rd tap)
-class TagFilterBar extends StatelessWidget {
+/// Tag filter bar supporting:
+/// - 3 states per tag: neutral -> included (green) -> excluded (red) -> neutral
+/// - Horizontal scrolling by default
+/// - An expand/collapse chevron button on the far right to toggle multi-line wrap view
+class TagFilterBar extends StatefulWidget {
   final List<String> allTags;
   final List<Dish> matchingDishes;
   final Set<String> includedTags;
@@ -78,16 +77,81 @@ class TagFilterBar extends StatelessWidget {
   });
 
   @override
+  State<TagFilterBar> createState() => _TagFilterBarState();
+}
+
+class _TagFilterBarState extends State<TagFilterBar> {
+  bool _isExpanded = false;
+
+  Widget _buildAllChip(bool hasActiveTagFilter) {
+    return FilterChip(
+      label: const Text('Alle'),
+      selected: !hasActiveTagFilter,
+      showCheckmark: false,
+      side: BorderSide.none,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      onSelected: (_) => widget.onTagToggled('__clear__'),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
+  Widget _buildTagChip(
+    String tag, {
+    required Color excludedBackgroundColor,
+    required Color excludedTextColor,
+  }) {
+    final isIncluded = widget.includedTags.contains(tag);
+    final isExcluded = widget.excludedTags.contains(tag);
+
+    return FilterChip(
+      label: isExcluded
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.block,
+                  size: 14,
+                  color: excludedTextColor,
+                ),
+                const SizedBox(width: 4),
+                Text(tag),
+              ],
+            )
+          : Text(tag),
+      selected: isIncluded || isExcluded,
+      selectedColor: isExcluded ? excludedBackgroundColor : null,
+      labelStyle: isExcluded
+          ? TextStyle(
+              fontWeight: FontWeight.w700,
+              color: excludedTextColor,
+              fontSize: 13,
+            )
+          : null,
+      showCheckmark: false,
+      side: BorderSide.none,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      onSelected: (_) => widget.onTagToggled(tag),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final hasActiveTagFilter =
-        includedTags.isNotEmpty || excludedTags.isNotEmpty;
+        widget.includedTags.isNotEmpty || widget.excludedTags.isNotEmpty;
     final visibleTags = TagFilterUtils.visibleTags(
-      allTags: allTags,
-      matchingDishes: matchingDishes,
-      includedTags: includedTags,
-      excludedTags: excludedTags,
+      allTags: widget.allTags,
+      matchingDishes: widget.matchingDishes,
+      includedTags: widget.includedTags,
+      excludedTags: widget.excludedTags,
     );
 
     final excludedBackgroundColor = isDark
@@ -97,67 +161,94 @@ class TagFilterBar extends StatelessWidget {
         ? const Color(0xFFFF8A80)
         : const Color(0xFFC62828);
 
-    return SizedBox(
-      height: height,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: padding,
-        children: [
-          if (leadingSpacerWidth > 0) SizedBox(width: leadingSpacerWidth),
-          FilterChip(
-            label: const Text('Alle'),
-            selected: !hasActiveTagFilter,
-            showCheckmark: false,
-            side: BorderSide.none,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            onSelected: (_) => onTagToggled('__clear__'),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          const SizedBox(width: 8),
-          ...visibleTags.map((tag) {
-            final isIncluded = includedTags.contains(tag);
-            final isExcluded = excludedTags.contains(tag);
+    final resolvedPadding = widget.padding.resolve(Directionality.of(context));
+    final leftInset = resolvedPadding.left + widget.leadingSpacerWidth;
+    final canExpand = visibleTags.isNotEmpty;
+    final isExpanded = _isExpanded && canExpand;
+    final buttonRightPadding =
+        resolvedPadding.right > 4 ? resolvedPadding.right - 4 : 0.0;
 
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                label: isExcluded
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
+      alignment: Alignment.topCenter,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: isExpanded
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(leftInset, 6, 4, 8),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          Icon(
-                            Icons.block,
-                            size: 14,
-                            color: excludedTextColor,
+                          _buildAllChip(hasActiveTagFilter),
+                          ...visibleTags.map(
+                            (tag) => _buildTagChip(
+                              tag,
+                              excludedBackgroundColor: excludedBackgroundColor,
+                              excludedTextColor: excludedTextColor,
+                            ),
                           ),
-                          const SizedBox(width: 4),
-                          Text(tag),
                         ],
-                      )
-                    : Text(tag),
-                selected: isIncluded || isExcluded,
-                selectedColor: isExcluded ? excludedBackgroundColor : null,
-                labelStyle: isExcluded
-                    ? TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: excludedTextColor,
-                        fontSize: 13,
-                      )
-                    : null,
-                showCheckmark: false,
-                side: BorderSide.none,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  )
+                : SizedBox(
+                    height: widget.height,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.only(
+                        left: leftInset,
+                        right: canExpand ? 4 : resolvedPadding.right,
+                      ),
+                      children: [
+                        _buildAllChip(hasActiveTagFilter),
+                        const SizedBox(width: 8),
+                        ...visibleTags.map((tag) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: _buildTagChip(
+                              tag,
+                              excludedBackgroundColor: excludedBackgroundColor,
+                              excludedTextColor: excludedTextColor,
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+          ),
+          if (canExpand)
+            Padding(
+              padding: EdgeInsets.only(right: buttonRightPadding),
+              child: SizedBox(
+                height: widget.height,
+                child: Center(
+                  child: IconButton(
+                    tooltip: isExpanded ? 'Tags einklappen' : 'Tags ausklappen',
+                    onPressed: () {
+                      setState(() {
+                        _isExpanded = !_isExpanded;
+                      });
+                    },
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    icon: AnimatedRotation(
+                      turns: isExpanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: const Icon(Icons.keyboard_arrow_down),
+                    ),
+                  ),
                 ),
-                onSelected: (_) => onTagToggled(tag),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-            );
-          }),
+            ),
         ],
       ),
     );

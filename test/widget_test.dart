@@ -1254,5 +1254,94 @@ void main() {
     await tester.pump();
     expect(toggledTags, ['__clear__']);
   });
+
+  testWidgets('TagFilterBar expands to multi-line Wrap on arrow tap and collapses back to horizontal ListView', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final toggledTags = <String>[];
+    final manyTags = const [
+      'Asiatisch',
+      'Frühstück',
+      'Gesund',
+      'Italienisch',
+      'Low Carb',
+      'Ofen',
+      'Pasta',
+      'Schnell',
+      'Suppe',
+      'Vegetarisch',
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DishesPage(
+            dishes: [
+              Dish(
+                id: '1',
+                title: 'Testgericht',
+                description: 'Beschreibung',
+                imageUrl: '',
+                tags: manyTags,
+              ),
+            ],
+            onTap: (_) {},
+            onDelete: (_) {},
+            onEdit: (_) {},
+            onConfirmDelete: (_) async => false,
+            onAdd: () {},
+            allTags: manyTags,
+            activeTags: const {},
+            onTagToggled: toggledTags.add,
+            isSavedFilterActive: false,
+            onClearSavedDishes: () {},
+            isSearchVisible: false,
+            searchQuery: '',
+            onSearchChanged: (_) {},
+            onSearchCleared: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Collapsed: horizontal ListView present, Wrap absent, expand button visible
+    expect(find.byType(ListView), findsOneWidget);
+    expect(find.byType(Wrap), findsNothing);
+    expect(find.byTooltip('Tags ausklappen'), findsOneWidget);
+
+    // Tap arrow to expand into multi-line Wrap
+    await tester.tap(find.byTooltip('Tags ausklappen'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Wrap), findsOneWidget);
+    expect(find.byTooltip('Tags einklappen'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+
+    // Verify chips actually wrapped onto multiple rows (different Y coordinates)
+    final firstChipY = tester.getTopLeft(find.text('Alle')).dy;
+    final lastChipY = tester.getTopLeft(find.text('Vegetarisch')).dy;
+    expect(lastChipY, greaterThan(firstChipY));
+
+    // Tapping a tag in expanded view still triggers onTagToggled
+    await tester.ensureVisible(find.text('Vegetarisch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vegetarisch'));
+    await tester.pump();
+    expect(toggledTags, ['Vegetarisch']);
+
+    // Tap arrow again to collapse back to horizontal ListView
+    await tester.tap(find.byTooltip('Tags einklappen'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Wrap), findsNothing);
+    expect(find.byType(ListView), findsOneWidget);
+    expect(find.byTooltip('Tags ausklappen'), findsOneWidget);
+  });
 }
+
 
