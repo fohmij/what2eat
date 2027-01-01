@@ -15,6 +15,7 @@ import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/swipe_page.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
+import 'package:what2eat/services/shopping_list_parser.dart';
 import 'package:what2eat/widgets/dish_description.dart';
 import 'package:what2eat/widgets/dish_image_picker_sheet.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
@@ -1342,6 +1343,119 @@ void main() {
     expect(find.byType(ListView), findsOneWidget);
     expect(find.byTooltip('Tags ausklappen'), findsOneWidget);
   });
+
+  test('ShoppingListParser extracts Zutaten sections and merges matching quantities', () {
+    final pasta = Dish(
+      id: 'p1',
+      title: 'Pasta',
+      description: '*Zutaten*\n- 200 g Nudeln\n- 1 Dose Tomaten\n- Salz\n\n*Zubereitung*\n1. Nudeln kochen.',
+      imageUrl: '',
+    );
+    final auflauf = Dish(
+      id: 'p2',
+      title: 'Auflauf',
+      description: '## Zutaten\n* 300 g Nudeln\n* 2 Dosen Tomaten\n* Salz\n\n## Zubereitung\nAlles backen.',
+      imageUrl: '',
+    );
+    final noIngredients = Dish(
+      id: 'p3',
+      title: 'Brötchen',
+      description: 'Einfach beim Bäcker holen.',
+      imageUrl: '',
+    );
+
+    final result = ShoppingListParser.buildShoppingList([
+      pasta,
+      auflauf,
+      noIngredients,
+    ]);
+
+    expect(result.items.map((e) => e.displayText).toList(), [
+      '500 g Nudeln',
+      '3 Dose Tomaten',
+      'Salz',
+    ]);
+    expect(result.items[0].dishTitles, ['Pasta', 'Auflauf']);
+    expect(result.dishesWithoutIngredients, ['Brötchen']);
+
+    final clipboardText = ShoppingListParser.formatForClipboard(
+      result.items,
+      checkedKeys: {result.items[2].key},
+    );
+    expect(clipboardText, contains('[ ] 500 g Nudeln'));
+    expect(clipboardText, contains('[x] Salz'));
+  });
+
+  testWidgets('PlannerPage shows shopping list under week planner and toggles checkmarks', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(420, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final today = MealPlanUtils.dateOnly(DateTime.now());
+    final weekStart = MealPlanUtils.weekStart(today);
+    final monday = weekStart;
+    final wednesday = weekStart.add(const Duration(days: 2));
+
+    final pasta = Dish(
+      id: 'd1',
+      title: 'Pasta',
+      description: '*Zutaten*\n- 200 g Nudeln\n- 1 Zwiebel\n\n*Zubereitung*\n1. Kochen.',
+      imageUrl: '',
+    );
+    final curry = Dish(
+      id: 'd2',
+      title: 'Curry',
+      description: '# Zutaten\n- 2 Zwiebel\n- 400 ml Kokosmilch\n\n# Zubereitung\nKöcheln lassen.',
+      imageUrl: '',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlannerPage(
+            dishes: [pasta, curry],
+            mealPlan: {
+              MealPlanUtils.dateKey(monday): ['d1'],
+              MealPlanUtils.dateKey(wednesday): ['d2'],
+            },
+            onAddDishToDate: (_, __) async {},
+            onRemoveDishFromDate: (_, __) async {},
+            onOpenDishDetail: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Einkaufsliste'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Einkaufsliste'), findsOneWidget);
+    expect(find.text('200 g Nudeln'), findsOneWidget);
+    expect(find.text('3 Zwiebel'), findsOneWidget);
+    expect(find.text('400 ml Kokosmilch'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+
+    // Tick first item
+    await tester.tap(find.text('200 g Nudeln'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsOneWidget);
+    expect(find.byTooltip('Alle Häkchen entfernen'), findsOneWidget);
+
+    // Reset all checkmarks
+    await tester.tap(find.byTooltip('Alle Häkchen entfernen'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsNothing);
+    expect(find.text('3'), findsOneWidget);
+  });
 }
+
 
 

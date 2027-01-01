@@ -16,6 +16,7 @@ What2Eat is a Flutter app that helps you quickly decide what to eat. Save your f
 - 🔄 Swipe-based decision system with always-accessible tag filters (even when no dishes match or the stack ends), swipe up or optionally left to skip, swipe right to bookmark with Tinder-style animations, plus an AppBar shuffle button to randomize the swipe stack
 - 🔖 Save & unsave favorite picks via swipe right, the bookmark icon in dish details, or **long-press multi-select** on the Dishes page (bulk save/unsave, assign new or existing tags, or delete multiple dishes at once); filterable via the bookmark button with count badge next to Search in the Dishes AppBar (combinable with tags & search, dismissible via system back swipe, or clear all via **Gespeicherte Liste leeren**)
 - 📅 Weekly & monthly meal planner: schedule dishes directly from dish details, the back of swipe cards, or inside the Planner tab (multiple dishes per day supported; unplanned days in the weekly view collapse into compact, greyed-out single-line rows)
+- 🛒 Automatic **weekly shopping list** directly below the week planner: parses ingredients from planned dishes' descriptions (`Zutaten` section), merges matching quantities, lets you check off items (persisted per week), and copy the list to the clipboard
 - ❤️ Flip cards to view more details
 - ♻️ Reset the stack anytime & go back to previous dishes
 - 💾 Export & restore backups (including images, saved state, and meal plan)

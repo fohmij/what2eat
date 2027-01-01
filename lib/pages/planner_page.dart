@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
+import 'package:what2eat/services/shopping_list_parser.dart';
 
 enum PlannerViewMode { week, month }
 
@@ -29,10 +33,13 @@ class PlannerPage extends StatefulWidget {
 }
 
 class _PlannerPageState extends State<PlannerPage> {
+  static const String _checkedStorageKey = 'shopping_list_checked_v1';
+
   PlannerViewMode _viewMode = PlannerViewMode.week;
   late DateTime _selectedDate;
   late DateTime _focusedWeekStart;
   late DateTime _focusedMonth;
+  Map<String, Set<String>> _checkedItemsByWeek = {};
 
   @override
   void initState() {
@@ -41,6 +48,63 @@ class _PlannerPageState extends State<PlannerPage> {
     _selectedDate = today;
     _focusedWeekStart = MealPlanUtils.weekStart(today);
     _focusedMonth = DateTime(today.year, today.month, 1);
+    _loadCheckedItems();
+  }
+
+  Future<void> _loadCheckedItems() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_checkedStorageKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return;
+      final loaded = <String, Set<String>>{};
+      for (final entry in decoded.entries) {
+        if (entry.value is List) {
+          loaded[entry.key] = Set<String>.from(
+            (entry.value as List).whereType<String>(),
+          );
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _checkedItemsByWeek = loaded;
+      });
+    } catch (_) {
+      // Ignore corrupted or unavailable preferences
+    }
+  }
+
+  Future<void> _saveCheckedItems() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = <String, List<String>>{};
+      for (final entry in _checkedItemsByWeek.entries) {
+        if (entry.value.isNotEmpty) {
+          encoded[entry.key] = entry.value.toList();
+        }
+      }
+      await prefs.setString(_checkedStorageKey, jsonEncode(encoded));
+    } catch (_) {
+      // Ignore persistence errors
+    }
+  }
+
+  void _toggleShoppingItem(String weekKey, String itemKey) {
+    setState(() {
+      final set = _checkedItemsByWeek.putIfAbsent(weekKey, () => <String>{});
+      if (!set.remove(itemKey)) {
+        set.add(itemKey);
+      }
+    });
+    _saveCheckedItems();
+  }
+
+  void _clearCheckedForWeek(String weekKey) {
+    setState(() {
+      _checkedItemsByWeek.remove(weekKey);
+    });
+    _saveCheckedItems();
   }
 
   List<Dish> _dishesForDate(DateTime date) {
@@ -542,15 +606,219 @@ class _PlannerPageState extends State<PlannerPage> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            children: days
-                .map(
-                  (day) =>
-                      _buildDayCard(context, day, compactWhenEmpty: true),
-                )
-                .toList(),
+            children: [
+              ...days.map(
+                (day) => _buildDayCard(context, day, compactWhenEmpty: true),
+              ),
+              const SizedBox(height: 12),
+              _buildShoppingListSection(context, days),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildShoppingListSection(BuildContext context, List<DateTime> days) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardColor = isDark
+        ? const Color(0xFF252532)
+        : const Color(0xFFF3F4F6);
+    final mutedColor = isDark
+        ? const Color(0xFF9A9AA8)
+        : const Color(0xFF666670);
+
+    final weekDishes = <Dish>[];
+    for (final day in days) {
+      weekDishes.addAll(_dishesForDate(day));
+    }
+
+    final result = ShoppingListParser.buildShoppingList(weekDishes);
+    final weekKey = MealPlanUtils.dateKey(_focusedWeekStart);
+    final checkedSet = _checkedItemsByWeek[weekKey] ?? const <String>{};
+    final checkedCount = result.items
+        .where((item) => checkedSet.contains(item.key))
+        .length;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.shopping_cart_outlined,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Einkaufsliste',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (result.items.isNotEmpty) ...[
+                Text(
+                  checkedCount > 0
+                      ? '$checkedCount/${result.items.length}'
+                      : '${result.items.length}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: mutedColor,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (checkedCount > 0)
+                  IconButton(
+                    tooltip: 'Alle Häkchen entfernen',
+                    icon: Icon(Icons.restart_alt, size: 20, color: mutedColor),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 34,
+                    ),
+                    onPressed: () => _clearCheckedForWeek(weekKey),
+                  ),
+                IconButton(
+                  tooltip: 'Einkaufsliste kopieren',
+                  icon: Icon(Icons.copy_outlined, size: 19, color: mutedColor),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 34,
+                    height: 34,
+                  ),
+                  onPressed: () async {
+                    final text = ShoppingListParser.formatForClipboard(
+                      result.items,
+                      checkedKeys: checkedSet,
+                    );
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Einkaufsliste kopiert')),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (weekDishes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'Plane Gerichte für diese Woche ein, um automatisch eine Einkaufsliste zu erstellen.',
+                style: TextStyle(fontSize: 13.5, color: mutedColor),
+              ),
+            )
+          else if (result.items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'Keine Zutaten erkannt. Füge in der Beschreibung einen Abschnitt „Zutaten“ mit Stichpunkten hinzu.',
+                style: TextStyle(fontSize: 13.5, color: mutedColor),
+              ),
+            )
+          else ...[
+            for (var i = 0; i < result.items.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  color: theme.dividerColor.withValues(alpha: 0.14),
+                ),
+              _buildShoppingListRow(
+                context,
+                item: result.items[i],
+                isChecked: checkedSet.contains(result.items[i].key),
+                mutedColor: mutedColor,
+                onTap: () => _toggleShoppingItem(weekKey, result.items[i].key),
+              ),
+            ],
+            if (result.dishesWithoutIngredients.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Ohne erkannte Zutaten: ${result.dishesWithoutIngredients.join(', ')}',
+                style: TextStyle(fontSize: 12, color: mutedColor),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShoppingListRow(
+    BuildContext context, {
+    required ShoppingListItem item,
+    required bool isChecked,
+    required Color mutedColor,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: isChecked,
+                onChanged: (_) => onTap(),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.displayText,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w500,
+                      color: isChecked
+                          ? mutedColor
+                          : theme.colorScheme.onSurface,
+                      decoration: isChecked
+                          ? TextDecoration.lineThrough
+                          : TextDecoration.none,
+                    ),
+                  ),
+                  Text(
+                    item.dishTitles.join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: mutedColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
