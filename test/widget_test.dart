@@ -1108,4 +1108,151 @@ void main() {
       }
     }
   });
+
+  testWidgets('3-state tag filter cycles include -> exclude -> reset and narrows visible tags', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final pasta = Dish(
+      id: '1',
+      title: 'Pasta',
+      description: 'Lecker',
+      imageUrl: '',
+      tags: const ['Italienisch', 'Vegetarisch'],
+    );
+    final pizza = Dish(
+      id: '2',
+      title: 'Pizza',
+      description: 'Knusprig',
+      imageUrl: '',
+      tags: const ['Italienisch', 'Ofen'],
+    );
+    final curry = Dish(
+      id: '3',
+      title: 'Curry',
+      description: 'Würzig',
+      imageUrl: '',
+      tags: const ['Asiatisch', 'Schnell'],
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'saved_dishes': [
+        jsonEncode(pasta.toJson()),
+        jsonEncode(pizza.toJson()),
+        jsonEncode(curry.toJson()),
+      ],
+    });
+
+    await tester.pumpWidget(const What2EatApp());
+    await tester.pumpAndSettle();
+
+    // Initially all dishes and all tags are visible
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Pizza'), findsOneWidget);
+    expect(find.text('Curry'), findsOneWidget);
+    expect(find.text('Italienisch'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.text('Ofen'), findsOneWidget);
+    expect(find.text('Asiatisch'), findsOneWidget);
+    expect(find.text('Schnell'), findsOneWidget);
+
+    // 1st tap on 'Italienisch': include -> only Italian dishes and tags that can narrow further
+    await tester.tap(find.text('Italienisch'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Pizza'), findsOneWidget);
+    expect(find.text('Curry'), findsNothing);
+    expect(find.text('Italienisch'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.text('Ofen'), findsOneWidget);
+    expect(find.text('Asiatisch'), findsNothing);
+    expect(find.text('Schnell'), findsNothing);
+    expect(find.byIcon(Icons.block), findsNothing);
+
+    // 2nd tap on 'Italienisch': exclude -> only non-Italian dishes and tags from those dishes
+    await tester.tap(find.text('Italienisch'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsNothing);
+    expect(find.text('Pizza'), findsNothing);
+    expect(find.text('Curry'), findsOneWidget);
+    expect(find.text('Italienisch'), findsOneWidget);
+    expect(find.byIcon(Icons.block), findsOneWidget);
+    expect(find.text('Asiatisch'), findsOneWidget);
+    expect(find.text('Schnell'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsNothing);
+    expect(find.text('Ofen'), findsNothing);
+
+    // 3rd tap on 'Italienisch': reset -> all dishes and all tags visible again
+    await tester.tap(find.text('Italienisch'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pasta'), findsOneWidget);
+    expect(find.text('Pizza'), findsOneWidget);
+    expect(find.text('Curry'), findsOneWidget);
+    expect(find.byIcon(Icons.block), findsNothing);
+    expect(find.text('Italienisch'), findsOneWidget);
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.text('Ofen'), findsOneWidget);
+    expect(find.text('Asiatisch'), findsOneWidget);
+    expect(find.text('Schnell'), findsOneWidget);
+  });
+
+  testWidgets('SwipePage displays excluded tag chip and reset button when all dishes are excluded', (
+    WidgetTester tester,
+  ) async {
+    final toggledTags = <String>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SwipePage(
+            dishes: const [],
+            swipeIndex: 0,
+            isSwipeCardFlipped: false,
+            swipeVerticalOffset: 0,
+            swipeHorizontalOffset: 0,
+            isRejecting: false,
+            isAnimatingHorizontal: false,
+            swipeLeftToSkip: false,
+            onReset: () {},
+            onRejectSwipe: ({bool animate = true}) {},
+            onSaveSwipe: (_) {},
+            onSkipLeftSwipe: () {},
+            onScheduleDish: (_) async {},
+            onPreviousDish: () {},
+            onFlipCard: () {},
+            onVerticalDragUpdate: (_) {},
+            onVerticalDragEnd: (_) {},
+            onVerticalDragCancel: () {},
+            onHorizontalDragUpdate: (_) {},
+            onHorizontalDragEnd: (_) {},
+            onHorizontalDragCancel: () {},
+            allTags: const ['Vegetarisch', 'Schnell'],
+            activeTags: const {},
+            excludedTags: const {'Vegetarisch'},
+            onTagToggled: toggledTags.add,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Vegetarisch'), findsOneWidget);
+    expect(find.byIcon(Icons.block), findsOneWidget);
+    expect(find.text('Schnell'), findsNothing);
+    expect(
+      find.text('Keine Gerichte passen zu den ausgewählten Filtern.'),
+      findsOneWidget,
+    );
+    expect(find.text('Filter zurücksetzen'), findsOneWidget);
+
+    await tester.tap(find.text('Filter zurücksetzen'));
+    await tester.pump();
+    expect(toggledTags, ['__clear__']);
+  });
 }
+

@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
+import 'package:what2eat/widgets/tag_filter_bar.dart';
 
 class SwipePage extends StatelessWidget {
   final List<Dish> dishes;
@@ -34,6 +35,7 @@ class SwipePage extends StatelessWidget {
 
   final List<String> allTags;
   final Set<String> activeTags;
+  final Set<String> excludedTags;
   final ValueChanged<String> onTagToggled;
 
   const SwipePage({
@@ -61,6 +63,7 @@ class SwipePage extends StatelessWidget {
     required this.onHorizontalDragCancel,
     required this.allTags,
     required this.activeTags,
+    this.excludedTags = const {},
     required this.onTagToggled,
   });
 
@@ -466,49 +469,21 @@ class SwipePage extends StatelessWidget {
   }
 
   Widget _buildTagFilterBar() {
-    return SizedBox(
+    return TagFilterBar(
+      allTags: allTags,
+      matchingDishes: dishes,
+      includedTags: activeTags,
+      excludedTags: excludedTags,
+      onTagToggled: onTagToggled,
       height: 42,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          FilterChip(
-            label: const Text('Alle'),
-            selected: activeTags.isEmpty,
-            onSelected: (_) => onTagToggled('__clear__'),
-            showCheckmark: false,
-            side: BorderSide.none,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          const SizedBox(width: 8),
-          ...allTags.map((tag) {
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilterChip(
-                label: Text(tag),
-                showCheckmark: false,
-                side: BorderSide.none,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                selected: activeTags.contains(tag),
-                onSelected: (_) => onTagToggled(tag),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            );
-          }),
-        ],
-      ),
     );
   }
 
   Widget _buildSwipeTab(BuildContext context) {
+    final hasActiveTagFilter =
+        activeTags.isNotEmpty || excludedTags.isNotEmpty;
     final showFilterBar =
-        dishes.isNotEmpty || allTags.isNotEmpty || activeTags.isNotEmpty;
+        dishes.isNotEmpty || allTags.isNotEmpty || hasActiveTagFilter;
 
     Widget content;
     if (dishes.isEmpty) {
@@ -519,13 +494,13 @@ class SwipePage extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                activeTags.isNotEmpty
+                hasActiveTagFilter
                     ? 'Keine Gerichte passen zu den ausgewählten Filtern.'
                     : 'Keine Gerichte zum Swipen. Füge zuerst ein Gericht hinzu.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              if (activeTags.isNotEmpty) ...[
+              if (hasActiveTagFilter) ...[
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: () => onTagToggled('__clear__'),

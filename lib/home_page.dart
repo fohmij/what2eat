@@ -17,6 +17,7 @@ import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/theme/app_theme.dart';
 import 'package:what2eat/widgets/dish_image_picker_sheet.dart';
+import 'package:what2eat/widgets/tag_filter_bar.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -102,6 +103,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
   bool _isDishSearchVisible = false;
   String _dishSearchQuery = '';
   final Set<String> _activeTags = {};
+  final Set<String> _excludedTags = {};
   final Set<String> _selectedDishIds = {};
 
   bool get isOnSwipePage => _selectedIndex == 1;
@@ -202,6 +204,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         ..addAll(merged);
       _mealPlan = mergedPlan;
       _activeTags.clear();
+      _excludedTags.clear();
       _isSavedFilterActive = false;
       _dishSearchQuery = '';
     });
@@ -1277,11 +1280,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
     setState(() {
       _allTags
         ..clear()
-        ..addAll(tags);
+        ..addAll(tags.toList()..sort());
+      _activeTags.removeWhere((tag) => !tags.contains(tag));
+      _excludedTags.removeWhere((tag) => !tags.contains(tag));
     });
-    _allTags
-      ..clear()
-      ..addAll(tags.toList()..sort());
   }
 
   Future<void> _showAddTagDialog(
@@ -1943,13 +1945,40 @@ class _MetaHomePageState extends State<MetaHomePage> {
     ).showSnackBar(const SnackBar(content: Text('Stapel durchgemischt')));
   }
 
+  void _toggleTagFilter(String tag, {bool resetSwipeIndex = false}) {
+    setState(() {
+      if (resetSwipeIndex) {
+        _swipeIndex = 0;
+      }
+
+      if (tag == '__clear__') {
+        _activeTags.clear();
+        _excludedTags.clear();
+        return;
+      }
+
+      if (_activeTags.contains(tag)) {
+        _activeTags.remove(tag);
+        _excludedTags.add(tag);
+      } else if (_excludedTags.contains(tag)) {
+        _excludedTags.remove(tag);
+      } else {
+        _activeTags.add(tag);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final swipeSource = _orderedDishesForSwipe();
-    final filteredDishes = _activeTags.isEmpty
+    final filteredDishes = (_activeTags.isEmpty && _excludedTags.isEmpty)
         ? swipeSource
         : swipeSource.where((dish) {
-            return _activeTags.every((tag) => dish.tags.contains(tag));
+            return TagFilterUtils.matchesDish(
+              dish,
+              includedTags: _activeTags,
+              excludedTags: _excludedTags,
+            );
           }).toList();
     final savedCount = _dishes.where((dish) => dish.isSaved).length;
 
@@ -1965,6 +1994,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onAdd: () => _showDishDialog(),
         allTags: _allTags,
         activeTags: _activeTags,
+        excludedTags: _excludedTags,
         isSavedFilterActive: _isSavedFilterActive,
         onClearSavedDishes: _confirmAndClearSavedDishes,
         selectedDishIds: _selectedDishIds,
@@ -1980,37 +2010,14 @@ class _MetaHomePageState extends State<MetaHomePage> {
             _dishSearchQuery = '';
           });
         },
-        onTagToggled: (tag) {
-          setState(() {
-            if (tag == '__clear__') {
-              _activeTags.clear();
-              return;
-            }
-
-            if (_activeTags.contains(tag)) {
-              _activeTags.remove(tag);
-            } else {
-              _activeTags.add(tag);
-            }
-          });
-        },
+        onTagToggled: _toggleTagFilter,
       ),
       SwipePage(
         dishes: filteredDishes, // 👈 wie oben
         allTags: _allTags,
         activeTags: _activeTags,
-        onTagToggled: (tag) {
-          setState(() {
-            _swipeIndex = 0;
-            if (tag == '__clear__') {
-              _activeTags.clear();
-            } else if (_activeTags.contains(tag)) {
-              _activeTags.remove(tag);
-            } else {
-              _activeTags.add(tag);
-            }
-          });
-        },
+        excludedTags: _excludedTags,
+        onTagToggled: (tag) => _toggleTagFilter(tag, resetSwipeIndex: true),
         swipeIndex: _swipeIndex,
         isSwipeCardFlipped: _isSwipeCardFlipped,
         swipeVerticalOffset: _swipeVerticalOffset,

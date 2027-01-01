@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/hyphenated_text.dart';
+import 'package:what2eat/widgets/tag_filter_bar.dart';
 
 class DishesPage extends StatefulWidget {
   final List<Dish> dishes;
@@ -14,6 +15,7 @@ class DishesPage extends StatefulWidget {
   final VoidCallback onAdd;
   final List<String> allTags;
   final Set<String> activeTags;
+  final Set<String> excludedTags;
   final ValueChanged<String> onTagToggled;
   final bool isSavedFilterActive;
   final VoidCallback onClearSavedDishes;
@@ -35,6 +37,7 @@ class DishesPage extends StatefulWidget {
     required this.onAdd,
     required this.allTags,
     required this.activeTags,
+    this.excludedTags = const {},
     required this.onTagToggled,
     required this.isSavedFilterActive,
     required this.onClearSavedDishes,
@@ -136,8 +139,11 @@ class _DishesPageState extends State<DishesPage> {
     final hasSavedDishes = savedCount > 0;
     final filteredDishes = widget.dishes.where((dish) {
       final matchesSaved = !widget.isSavedFilterActive || dish.isSaved;
-      final matchesTags = widget.activeTags.isEmpty ||
-          widget.activeTags.every((tag) => dish.tags.contains(tag));
+      final matchesTags = TagFilterUtils.matchesDish(
+        dish,
+        includedTags: widget.activeTags,
+        excludedTags: widget.excludedTags,
+      );
       final matchesSearch = _matchesSearch(dish, trimmedSearchQuery);
 
       return matchesSaved && matchesTags && matchesSearch;
@@ -145,6 +151,7 @@ class _DishesPageState extends State<DishesPage> {
 
     final hasActiveFilter = widget.isSavedFilterActive ||
         widget.activeTags.isNotEmpty ||
+        widget.excludedTags.isNotEmpty ||
         trimmedSearchQuery.isNotEmpty;
     final theme = Theme.of(context);
 
@@ -180,49 +187,15 @@ class _DishesPageState extends State<DishesPage> {
                       key: ValueKey('dish-search-hidden'),
                     ),
             ),
-            SizedBox(
+            TagFilterBar(
+              allTags: widget.allTags,
+              matchingDishes: filteredDishes,
+              includedTags: widget.activeTags,
+              excludedTags: widget.excludedTags,
+              onTagToggled: widget.onTagToggled,
               height: 45,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  const SizedBox(width: 4),
-                  FilterChip(
-                    label: const Text('Alle'),
-                    selected: widget.activeTags.isEmpty,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    onSelected: (_) {
-                      widget.onTagToggled('__clear__');
-                    },
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  const SizedBox(width: 8),
-                  ...widget.allTags.map((tag) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(tag),
-                        selected: widget.activeTags.contains(tag),
-                        showCheckmark: false,
-                        side: BorderSide.none,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        onSelected: (selected) {
-                          widget.onTagToggled(tag);
-                        },
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    );
-                  }),
-                ],
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              leadingSpacerWidth: 4,
             ),
             if (widget.isSavedFilterActive)
               Padding(
