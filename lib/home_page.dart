@@ -72,6 +72,7 @@ class MetaHomePage extends StatefulWidget {
 class _MetaHomePageState extends State<MetaHomePage> {
   static const String _storageKey = 'saved_dishes';
   static const String _swipeLeftToSkipKey = 'swipe_left_to_skip';
+  static const String _cacheUrlImagesOfflineKey = 'cache_url_images_offline';
   static const String _mealPlanStorageKey = 'meal_plan_v1';
 
   final ImagePicker _picker = ImagePicker();
@@ -97,6 +98,8 @@ class _MetaHomePageState extends State<MetaHomePage> {
   bool _isRejecting = false;
   bool _isAnimatingHorizontal = false;
   bool _swipeLeftToSkip = false;
+  bool _cacheUrlImagesOffline = true;
+  bool _isCachingUrlImages = false;
   bool _isSavedFilterActive = false;
   bool _isScanningRecipe = false;
   bool _isImportingRecipeUrl = false;
@@ -136,6 +139,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
     if (!mounted) return;
     var currentThemeMode = widget.themeMode;
     var currentSwipeLeftToSkip = _swipeLeftToSkip;
+    var currentCacheUrlImagesOffline = _cacheUrlImagesOffline;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (routeContext) => StatefulBuilder(
@@ -162,6 +166,23 @@ class _MetaHomePageState extends State<MetaHomePage> {
                 onSwipeLeftToSkipChanged: (value) {
                   setRouteState(() => currentSwipeLeftToSkip = value);
                   _setSwipeLeftToSkip(value);
+                },
+                cacheUrlImagesOffline: currentCacheUrlImagesOffline,
+                onCacheUrlImagesOfflineChanged: (value) {
+                  setRouteState(() => currentCacheUrlImagesOffline = value);
+                  _setCacheUrlImagesOffline(value);
+                },
+                uncachedUrlImageCount: _countUncachedUrlImages(),
+                isCachingUrlImages: _isCachingUrlImages,
+                onCacheExistingUrlImages: () {
+                  _cacheExistingUrlImages(
+                    routeContext,
+                    () {
+                      if (routeContext.mounted) {
+                        setRouteState(() {});
+                      }
+                    },
+                  );
                 },
                 dishCount: _dishes.length,
                 swipeIndex: _swipeIndex,
@@ -222,6 +243,8 @@ class _MetaHomePageState extends State<MetaHomePage> {
     if (!mounted) return;
     setState(() {
       _swipeLeftToSkip = prefs.getBool(_swipeLeftToSkipKey) ?? false;
+      _cacheUrlImagesOffline =
+          prefs.getBool(_cacheUrlImagesOfflineKey) ?? true;
       _mealPlan = MealPlanUtils.decodeFromString(
         prefs.getString(_mealPlanStorageKey),
       );
@@ -300,6 +323,111 @@ class _MetaHomePageState extends State<MetaHomePage> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_swipeLeftToSkipKey, value);
+  }
+
+  Future<void> _setCacheUrlImagesOffline(bool value) async {
+    setState(() {
+      _cacheUrlImagesOffline = value;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_cacheUrlImagesOfflineKey, value);
+  }
+
+  bool _needsOfflineImageCache(Dish dish) {
+    if (dish.imageUrl.trim().isEmpty) return false;
+    final localPath = dish.localImagePath;
+    if (localPath != null && File(localPath).existsSync()) return false;
+    return true;
+  }
+
+  int _countUncachedUrlImages() {
+    return _dishes.where(_needsOfflineImageCache).length;
+  }
+
+  Future<void> _cacheDishImageInBackground(
+    String dishId,
+    String imageUrl,
+  ) async {
+    if (!_cacheUrlImagesOffline || imageUrl.trim().isEmpty) return;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${appDir.path}/images');
+      final savedPath = await RecipeUrlImporter.downloadImage(
+        imageUrl,
+        imagesDir,
+      );
+      if (savedPath == null || !mounted) return;
+      final index = _dishes.indexWhere((d) => d.id == dishId);
+      if (index == -1) return;
+      final current = _dishes[index];
+      if (current.imageUrl.trim() != imageUrl.trim() ||
+          (current.localImagePath != null &&
+              File(current.localImagePath!).existsSync())) {
+        return;
+      }
+      setState(() {
+        _dishes[index] = current.copyWith(localImagePath: savedPath);
+      });
+      await _saveDishes();
+    } catch (_) {
+      // Keep remote imageUrl as fallback.
+    }
+  }
+
+  Future<void> _cacheExistingUrlImages(
+    BuildContext feedbackContext,
+    VoidCallback onProgress,
+  ) async {
+    if (_isCachingUrlImages) return;
+    final targets = _dishes.where(_needsOfflineImageCache).toList();
+    if (targets.isEmpty) return;
+
+    setState(() {
+      _isCachingUrlImages = true;
+    });
+    onProgress();
+
+    var downloadedCount = 0;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final imagesDir = Directory('${appDir.path}/images');
+
+      for (final target in targets) {
+        final savedPath = await RecipeUrlImporter.downloadImage(
+          target.imageUrl.trim(),
+          imagesDir,
+        );
+        if (savedPath == null || !mounted) continue;
+        final index = _dishes.indexWhere((d) => d.id == target.id);
+        if (index == -1) continue;
+        setState(() {
+          _dishes[index] = _dishes[index].copyWith(localImagePath: savedPath);
+        });
+        downloadedCount++;
+        onProgress();
+      }
+
+      if (downloadedCount > 0) {
+        await _saveDishes();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCachingUrlImages = false;
+        });
+      }
+      onProgress();
+    }
+
+    if (!feedbackContext.mounted) return;
+    final message = downloadedCount == 0
+        ? 'Keine URL-Bilder konnten heruntergeladen werden'
+        : downloadedCount == targets.length
+        ? '$downloadedCount ${downloadedCount == 1 ? 'Bild' : 'Bilder'} offline gespeichert'
+        : '$downloadedCount von ${targets.length} Bildern offline gespeichert';
+    ScaffoldMessenger.of(
+      feedbackContext,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadDishes() async {
@@ -542,7 +670,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
       );
     });
 
-    if (imageUrlToDownload != null) {
+    if (imageUrlToDownload != null && _cacheUrlImagesOffline) {
       _cacheImportedImageLocally(
         imageUrlToDownload!,
         imported.sourceUrl,
@@ -801,6 +929,12 @@ class _MetaHomePageState extends State<MetaHomePage> {
     Navigator.of(context).pop();
 
     _extractTags();
+
+    if (_cacheUrlImagesOffline &&
+        dish.localImagePath == null &&
+        dish.imageUrl.isNotEmpty) {
+      _cacheDishImageInBackground(dish.id, dish.imageUrl);
+    }
   }
 
   Future<bool> _confirmDelete(Dish dish) async {

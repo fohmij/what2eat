@@ -268,10 +268,12 @@ void main() {
     expect(removedDishId, 'd1');
   });
 
-  testWidgets('SettingsPage renders swipe-left-to-skip toggle', (
+  testWidgets('SettingsPage renders swipe-left-to-skip and offline URL image toggles', (
     WidgetTester tester,
   ) async {
-    var toggledValue = false;
+    var swipeToggledValue = false;
+    var offlineToggledValue = true;
+    var downloadExistingCalled = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -280,7 +282,11 @@ void main() {
             themeMode: ThemeMode.system,
             onThemeModeChanged: (_) {},
             swipeLeftToSkip: false,
-            onSwipeLeftToSkipChanged: (v) => toggledValue = v,
+            onSwipeLeftToSkipChanged: (v) => swipeToggledValue = v,
+            cacheUrlImagesOffline: true,
+            onCacheUrlImagesOfflineChanged: (v) => offlineToggledValue = v,
+            uncachedUrlImageCount: 2,
+            onCacheExistingUrlImages: () => downloadExistingCalled = true,
             dishCount: 3,
             swipeIndex: 0,
             hasMoreCards: true,
@@ -290,9 +296,43 @@ void main() {
     );
 
     expect(find.text('Nach links wischen zum Überspringen'), findsOneWidget);
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('Nach links wischen zum Überspringen'));
     await tester.pump();
-    expect(toggledValue, isTrue);
+    expect(swipeToggledValue, isTrue);
+
+    expect(find.text('URL-Bilder offline speichern'), findsOneWidget);
+    await tester.tap(find.text('URL-Bilder offline speichern'));
+    await tester.pump();
+    expect(offlineToggledValue, isFalse);
+
+    expect(find.text('Bestehende URL-Bilder herunterladen'), findsOneWidget);
+    expect(find.text('2 Bilder noch nicht offline gespeichert'), findsOneWidget);
+    await tester.tap(find.text('Bestehende URL-Bilder herunterladen'));
+    await tester.pump();
+    expect(downloadExistingCalled, isTrue);
+
+    // When disabled, the bulk-download tile is hidden
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsPage(
+            onBackup: () {},
+            themeMode: ThemeMode.system,
+            onThemeModeChanged: (_) {},
+            swipeLeftToSkip: false,
+            onSwipeLeftToSkipChanged: (_) {},
+            cacheUrlImagesOffline: false,
+            onCacheUrlImagesOfflineChanged: (_) {},
+            uncachedUrlImageCount: 2,
+            onCacheExistingUrlImages: () {},
+            dishCount: 3,
+            swipeIndex: 0,
+            hasMoreCards: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Bestehende URL-Bilder herunterladen'), findsNothing);
   });
 
   test('HyphenatedText inserts hyphen for long words on narrow card width', () {

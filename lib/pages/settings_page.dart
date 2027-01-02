@@ -6,6 +6,11 @@ class SettingsPage extends StatelessWidget {
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final bool swipeLeftToSkip;
   final ValueChanged<bool> onSwipeLeftToSkipChanged;
+  final bool cacheUrlImagesOffline;
+  final ValueChanged<bool>? onCacheUrlImagesOfflineChanged;
+  final int uncachedUrlImageCount;
+  final bool isCachingUrlImages;
+  final VoidCallback? onCacheExistingUrlImages;
   final int dishCount;
   final int swipeIndex;
   final bool hasMoreCards;
@@ -17,6 +22,11 @@ class SettingsPage extends StatelessWidget {
     required this.onThemeModeChanged,
     required this.swipeLeftToSkip,
     required this.onSwipeLeftToSkipChanged,
+    this.cacheUrlImagesOffline = true,
+    this.onCacheUrlImagesOfflineChanged,
+    this.uncachedUrlImageCount = 0,
+    this.isCachingUrlImages = false,
+    this.onCacheExistingUrlImages,
     required this.dishCount,
     required this.swipeIndex,
     required this.hasMoreCards,
@@ -220,6 +230,56 @@ class SettingsPage extends StatelessWidget {
             value: swipeLeftToSkip,
             onChanged: onSwipeLeftToSkipChanged,
           ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            secondary: const Icon(Icons.download_for_offline_outlined),
+            title: const Text(
+              'URL-Bilder offline speichern',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'Speichert Bilder aus Bild-URLs und Rezept-Importen lokal in der App, damit sie auch offline verfügbar sind',
+              style: TextStyle(fontSize: 13, color: subtitleColor),
+            ),
+            value: cacheUrlImagesOffline,
+            onChanged: onCacheUrlImagesOfflineChanged,
+          ),
+          if (cacheUrlImagesOffline &&
+              uncachedUrlImageCount > 0 &&
+              onCacheExistingUrlImages != null)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: isCachingUrlImages
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    )
+                  : const Icon(Icons.downloading_outlined),
+              title: Text(
+                isCachingUrlImages
+                    ? 'Bilder werden heruntergeladen...'
+                    : 'Bestehende URL-Bilder herunterladen',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '$uncachedUrlImageCount ${uncachedUrlImageCount == 1 ? 'Bild' : 'Bilder'} noch nicht offline gespeichert',
+                style: TextStyle(fontSize: 13, color: subtitleColor),
+              ),
+              trailing: isCachingUrlImages
+                  ? null
+                  : const Icon(Icons.chevron_right),
+              onTap: isCachingUrlImages ? null : onCacheExistingUrlImages,
+            ),
         ]),
         const SizedBox(height: 24),
         _buildSectionHeader(context, 'Backup'),
