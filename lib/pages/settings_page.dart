@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:what2eat/models/skip_swipe_direction.dart';
 
 class SettingsPage extends StatelessWidget {
   final VoidCallback onBackup;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
-  final bool swipeLeftToSkip;
-  final ValueChanged<bool> onSwipeLeftToSkipChanged;
+  final SkipSwipeDirection skipSwipeDirection;
+  final ValueChanged<SkipSwipeDirection> onSkipSwipeDirectionChanged;
   final bool cacheUrlImagesOffline;
   final ValueChanged<bool>? onCacheUrlImagesOfflineChanged;
   final int uncachedUrlImageCount;
@@ -20,8 +21,8 @@ class SettingsPage extends StatelessWidget {
     required this.onBackup,
     required this.themeMode,
     required this.onThemeModeChanged,
-    required this.swipeLeftToSkip,
-    required this.onSwipeLeftToSkipChanged,
+    required this.skipSwipeDirection,
+    required this.onSkipSwipeDirectionChanged,
     this.cacheUrlImagesOffline = true,
     this.onCacheUrlImagesOfflineChanged,
     this.uncachedUrlImageCount = 0,
@@ -213,22 +214,92 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 6,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const Icon(Icons.swipe_outlined),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Überspringen beim Swipen',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Richtung zum Überspringen von Gerichten',
+                        style: TextStyle(fontSize: 13, color: subtitleColor),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                PopupMenuButton<SkipSwipeDirection>(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isDark
+                          ? const Color.fromARGB(255, 74, 74, 74)
+                          : const Color.fromARGB(255, 200, 200, 200),
+                      width: 1,
+                    ),
+                  ),
+                  initialValue: skipSwipeDirection,
+                  onSelected: onSkipSwipeDirectionChanged,
+                  itemBuilder: (context) => SkipSwipeDirection.values.map((
+                    direction,
+                  ) {
+                    return PopupMenuItem<SkipSwipeDirection>(
+                      value: direction,
+                      child: Row(
+                        children: [
+                          if (skipSwipeDirection == direction)
+                            const Icon(Icons.check, size: 20)
+                          else
+                            const SizedBox(width: 20),
+                          const SizedBox(width: 12),
+                          Text(direction.label),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF1E1E2A)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.black.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(skipSwipeDirection.label),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.arrow_drop_down, size: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            secondary: const Icon(Icons.swipe_left_outlined),
-            title: const Text(
-              'Nach links wischen zum Überspringen',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              'Überspringt Gerichte beim Wischen nach links (zusätzlich zu nach oben)',
-              style: TextStyle(fontSize: 13, color: subtitleColor),
-            ),
-            value: swipeLeftToSkip,
-            onChanged: onSwipeLeftToSkipChanged,
           ),
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(

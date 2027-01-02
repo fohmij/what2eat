@@ -13,6 +13,7 @@ import 'package:what2eat/pages/settings_page.dart';
 import 'package:what2eat/pages/backup_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
+import 'package:what2eat/models/skip_swipe_direction.dart';
 import 'package:what2eat/services/recipe_ocr.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/theme/app_theme.dart';
@@ -72,6 +73,7 @@ class MetaHomePage extends StatefulWidget {
 class _MetaHomePageState extends State<MetaHomePage> {
   static const String _storageKey = 'saved_dishes';
   static const String _swipeLeftToSkipKey = 'swipe_left_to_skip';
+  static const String _skipSwipeDirectionKey = 'skip_swipe_direction';
   static const String _cacheUrlImagesOfflineKey = 'cache_url_images_offline';
   static const String _mealPlanStorageKey = 'meal_plan_v1';
 
@@ -97,7 +99,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
   double _swipeHorizontalOffset = 0.0;
   bool _isRejecting = false;
   bool _isAnimatingHorizontal = false;
-  bool _swipeLeftToSkip = false;
+  SkipSwipeDirection _skipSwipeDirection = SkipSwipeDirection.up;
   bool _cacheUrlImagesOffline = true;
   bool _isCachingUrlImages = false;
   bool _isSavedFilterActive = false;
@@ -138,7 +140,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
     await _ready;
     if (!mounted) return;
     var currentThemeMode = widget.themeMode;
-    var currentSwipeLeftToSkip = _swipeLeftToSkip;
+    var currentSkipSwipeDirection = _skipSwipeDirection;
     var currentCacheUrlImagesOffline = _cacheUrlImagesOffline;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -162,10 +164,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
                   setRouteState(() => currentThemeMode = mode);
                   widget.onThemeModeChanged(mode);
                 },
-                swipeLeftToSkip: currentSwipeLeftToSkip,
-                onSwipeLeftToSkipChanged: (value) {
-                  setRouteState(() => currentSwipeLeftToSkip = value);
-                  _setSwipeLeftToSkip(value);
+                skipSwipeDirection: currentSkipSwipeDirection,
+                onSkipSwipeDirectionChanged: (direction) {
+                  setRouteState(() => currentSkipSwipeDirection = direction);
+                  _setSkipSwipeDirection(direction);
                 },
                 cacheUrlImagesOffline: currentCacheUrlImagesOffline,
                 onCacheUrlImagesOfflineChanged: (value) {
@@ -242,7 +244,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _swipeLeftToSkip = prefs.getBool(_swipeLeftToSkipKey) ?? false;
+      _skipSwipeDirection = SkipSwipeDirection.fromStorage(
+        prefs.getString(_skipSwipeDirectionKey),
+        legacySwipeLeftToSkip: prefs.getBool(_swipeLeftToSkipKey) ?? false,
+      );
       _cacheUrlImagesOffline =
           prefs.getBool(_cacheUrlImagesOfflineKey) ?? true;
       _mealPlan = MealPlanUtils.decodeFromString(
@@ -317,12 +322,12 @@ class _MetaHomePageState extends State<MetaHomePage> {
     await _addDishToDate(dish, picked);
   }
 
-  Future<void> _setSwipeLeftToSkip(bool value) async {
+  Future<void> _setSkipSwipeDirection(SkipSwipeDirection direction) async {
     setState(() {
-      _swipeLeftToSkip = value;
+      _skipSwipeDirection = direction;
     });
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_swipeLeftToSkipKey, value);
+    await prefs.setString(_skipSwipeDirectionKey, direction.name);
   }
 
   Future<void> _setCacheUrlImagesOffline(bool value) async {
@@ -2158,7 +2163,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
         swipeHorizontalOffset: _swipeHorizontalOffset,
         isRejecting: _isRejecting,
         isAnimatingHorizontal: _isAnimatingHorizontal,
-        swipeLeftToSkip: _swipeLeftToSkip,
+        skipSwipeDirection: _skipSwipeDirection,
         onReset: _resetSwipeStack,
         onRejectSwipe: _rejectSwipe,
         onSaveSwipe: _saveSwipe,
@@ -2187,7 +2192,10 @@ class _MetaHomePageState extends State<MetaHomePage> {
         onVerticalDragUpdate: (delta) {
           if (_isRejectAnimationRunning) return;
           setState(() {
-            _swipeVerticalOffset += delta;
+            final next = _swipeVerticalOffset + delta;
+            _swipeVerticalOffset = _skipSwipeDirection.allowsUp
+                ? next
+                : next.clamp(0.0, 220.0);
           });
         },
         onVerticalDragEnd: (details) {
@@ -2208,7 +2216,7 @@ class _MetaHomePageState extends State<MetaHomePage> {
           if (_isRejectAnimationRunning) return;
           setState(() {
             final next = _swipeHorizontalOffset + delta;
-            _swipeHorizontalOffset = _swipeLeftToSkip
+            _swipeHorizontalOffset = _skipSwipeDirection.allowsLeft
                 ? next
                 : next.clamp(0.0, 240.0);
           });

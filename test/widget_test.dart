@@ -8,6 +8,7 @@ import 'package:what2eat/dish_backup.dart';
 import 'package:what2eat/home_page.dart';
 import 'package:what2eat/models/dish.dart';
 import 'package:what2eat/models/meal_plan.dart';
+import 'package:what2eat/models/skip_swipe_direction.dart';
 import 'package:what2eat/pages/dish_detail_page.dart';
 import 'package:what2eat/pages/dishes_page.dart';
 import 'package:what2eat/pages/planner_page.dart';
@@ -268,10 +269,10 @@ void main() {
     expect(removedDishId, 'd1');
   });
 
-  testWidgets('SettingsPage renders swipe-left-to-skip and offline URL image toggles', (
+  testWidgets('SettingsPage renders skip-direction dropdown and offline URL image toggle', (
     WidgetTester tester,
   ) async {
-    var swipeToggledValue = false;
+    var selectedDirection = SkipSwipeDirection.up;
     var offlineToggledValue = true;
     var downloadExistingCalled = false;
     await tester.pumpWidget(
@@ -281,8 +282,8 @@ void main() {
             onBackup: () {},
             themeMode: ThemeMode.system,
             onThemeModeChanged: (_) {},
-            swipeLeftToSkip: false,
-            onSwipeLeftToSkipChanged: (v) => swipeToggledValue = v,
+            skipSwipeDirection: selectedDirection,
+            onSkipSwipeDirectionChanged: (d) => selectedDirection = d,
             cacheUrlImagesOffline: true,
             onCacheUrlImagesOfflineChanged: (v) => offlineToggledValue = v,
             uncachedUrlImageCount: 2,
@@ -295,10 +296,16 @@ void main() {
       ),
     );
 
-    expect(find.text('Nach links wischen zum Überspringen'), findsOneWidget);
-    await tester.tap(find.text('Nach links wischen zum Überspringen'));
-    await tester.pump();
-    expect(swipeToggledValue, isTrue);
+    expect(find.text('Überspringen beim Swipen'), findsOneWidget);
+    expect(find.text('Nach oben'), findsOneWidget);
+    await tester.tap(find.text('Nach oben'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nach links'), findsOneWidget);
+    expect(find.text('Beides'), findsOneWidget);
+    await tester.tap(find.text('Nach links'));
+    await tester.pumpAndSettle();
+    expect(selectedDirection, SkipSwipeDirection.left);
 
     expect(find.text('URL-Bilder offline speichern'), findsOneWidget);
     await tester.tap(find.text('URL-Bilder offline speichern'));
@@ -319,8 +326,8 @@ void main() {
             onBackup: () {},
             themeMode: ThemeMode.system,
             onThemeModeChanged: (_) {},
-            swipeLeftToSkip: false,
-            onSwipeLeftToSkipChanged: (_) {},
+            skipSwipeDirection: SkipSwipeDirection.both,
+            onSkipSwipeDirectionChanged: (_) {},
             cacheUrlImagesOffline: false,
             onCacheUrlImagesOfflineChanged: (_) {},
             uncachedUrlImageCount: 2,
@@ -333,6 +340,20 @@ void main() {
       ),
     );
     expect(find.text('Bestehende URL-Bilder herunterladen'), findsNothing);
+
+    // Verify legacy bool migration
+    expect(
+      SkipSwipeDirection.fromStorage(null, legacySwipeLeftToSkip: false),
+      SkipSwipeDirection.up,
+    );
+    expect(
+      SkipSwipeDirection.fromStorage(null, legacySwipeLeftToSkip: true),
+      SkipSwipeDirection.both,
+    );
+    expect(
+      SkipSwipeDirection.fromStorage('left', legacySwipeLeftToSkip: false),
+      SkipSwipeDirection.left,
+    );
   });
 
   test('HyphenatedText inserts hyphen for long words on narrow card width', () {
@@ -507,7 +528,7 @@ void main() {
             swipeHorizontalOffset: 0,
             isRejecting: false,
             isAnimatingHorizontal: false,
-            swipeLeftToSkip: false,
+            skipSwipeDirection: SkipSwipeDirection.up,
             onReset: () {},
             onRejectSwipe: ({bool animate = true}) {},
             onSaveSwipe: (_) {},
@@ -1259,7 +1280,7 @@ void main() {
             swipeHorizontalOffset: 0,
             isRejecting: false,
             isAnimatingHorizontal: false,
-            swipeLeftToSkip: false,
+            skipSwipeDirection: SkipSwipeDirection.up,
             onReset: () {},
             onRejectSwipe: ({bool animate = true}) {},
             onSaveSwipe: (_) {},

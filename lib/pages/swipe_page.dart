@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:what2eat/models/dish.dart';
+import 'package:what2eat/models/skip_swipe_direction.dart';
 import 'package:what2eat/services/recipe_url_importer.dart';
 import 'package:what2eat/widgets/tag_filter_bar.dart';
 
@@ -17,7 +18,7 @@ class SwipePage extends StatelessWidget {
   final double swipeHorizontalOffset;
   final bool isRejecting;
   final bool isAnimatingHorizontal;
-  final bool swipeLeftToSkip;
+  final SkipSwipeDirection skipSwipeDirection;
 
   final VoidCallback onReset;
   final Function({bool animate}) onRejectSwipe;
@@ -47,7 +48,7 @@ class SwipePage extends StatelessWidget {
     required this.swipeHorizontalOffset,
     required this.isRejecting,
     required this.isAnimatingHorizontal,
-    required this.swipeLeftToSkip,
+    this.skipSwipeDirection = SkipSwipeDirection.up,
     required this.onReset,
     required this.onRejectSwipe,
     required this.onSaveSwipe,
@@ -101,17 +102,25 @@ class SwipePage extends StatelessWidget {
   Widget _buildSwipeCard(BuildContext context, Dish dish) {
     final verticalOffset = isRejecting
         ? swipeVerticalOffset // KEIN clamp bei Animation
-        : swipeVerticalOffset.clamp(-220.0, 220.0);
+        : swipeVerticalOffset.clamp(
+            skipSwipeDirection.allowsUp ? -220.0 : 0.0,
+            220.0,
+          );
     final horizontalOffset = isAnimatingHorizontal
         ? swipeHorizontalOffset
-        : swipeHorizontalOffset.clamp(swipeLeftToSkip ? -240.0 : 0.0, 240.0);
+        : swipeHorizontalOffset.clamp(
+            skipSwipeDirection.allowsLeft ? -240.0 : 0.0,
+            240.0,
+          );
 
     final rotationAngle = (horizontalOffset / 340.0).clamp(-0.35, 0.35);
     final saveProgress = (horizontalOffset / 110.0).clamp(0.0, 1.0);
-    final skipLeftProgress = swipeLeftToSkip
+    final skipLeftProgress = skipSwipeDirection.allowsLeft
         ? (-horizontalOffset / 110.0).clamp(0.0, 1.0)
         : 0.0;
-    final skipUpProgress = (-verticalOffset / 110.0).clamp(0.0, 1.0);
+    final skipUpProgress = skipSwipeDirection.allowsUp
+        ? (-verticalOffset / 110.0).clamp(0.0, 1.0)
+        : 0.0;
     final skipProgress = max(skipLeftProgress, skipUpProgress);
 
     final isFlyingOut = isRejecting || isAnimatingHorizontal;
@@ -174,9 +183,10 @@ class SwipePage extends StatelessWidget {
             onVerticalDragUpdate: (details) =>
                 onVerticalDragUpdate(details.delta.dy),
             onVerticalDragEnd: (details) {
-              if (swipeVerticalOffset < -50 ||
-                  details.velocity.pixelsPerSecond.dy < -500) {
-                // 🔺 nach oben → überspringen
+              if (skipSwipeDirection.allowsUp &&
+                  (swipeVerticalOffset < -50 ||
+                      details.velocity.pixelsPerSecond.dy < -500)) {
+                // 🔺 nach oben → überspringen (wenn aktiviert)
                 onRejectSwipe(animate: true);
               } else if (swipeVerticalOffset > 80 ||
                   details.velocity.pixelsPerSecond.dy > 500) {
@@ -195,7 +205,7 @@ class SwipePage extends StatelessWidget {
                   details.velocity.pixelsPerSecond.dx > 500) {
                 // ➡️ nach rechts → merken & nächstes Gericht
                 onSaveSwipe(dish);
-              } else if (swipeLeftToSkip &&
+              } else if (skipSwipeDirection.allowsLeft &&
                   (swipeHorizontalOffset < -80 ||
                       details.velocity.pixelsPerSecond.dx < -500)) {
                 // ⬅️ nach links → überspringen (wenn aktiviert)
@@ -354,9 +364,14 @@ class SwipePage extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        swipeLeftToSkip
-                            ? 'Tippe für Details. Rechts: Merken • Oben/Links: Überspringen • Unten: Zurück'
-                            : 'Tippe für Details. Rechts: Merken • Oben: Überspringen • Unten: Zurück',
+                        switch (skipSwipeDirection) {
+                          SkipSwipeDirection.up =>
+                            'Tippe für Details. Rechts: Merken • Oben: Überspringen • Unten: Zurück',
+                          SkipSwipeDirection.left =>
+                            'Tippe für Details. Rechts: Merken • Links: Überspringen • Unten: Zurück',
+                          SkipSwipeDirection.both =>
+                            'Tippe für Details. Rechts: Merken • Oben/Links: Überspringen • Unten: Zurück',
+                        },
                         style: const TextStyle(color: Colors.white, fontSize: 14),
                       ),
                     ),
