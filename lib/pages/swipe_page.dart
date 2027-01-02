@@ -286,6 +286,34 @@ class SwipePage extends StatelessWidget {
     );
   }
 
+  static const BoxDecoration _cardBottomScrim = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: [0.0, 0.62, 0.84, 1.0],
+      colors: [
+        Colors.transparent,
+        Colors.transparent,
+        Color(0x3D000000),
+        Color(0x94000000),
+      ],
+    ),
+  );
+
+  static const BoxDecoration _detailsHeaderBottomScrim = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: [0.0, 0.45, 0.78, 1.0],
+      colors: [
+        Colors.transparent,
+        Colors.transparent,
+        Color(0x3D000000),
+        Color(0x94000000),
+      ],
+    ),
+  );
+
   Widget _buildSwipeCardSummary(Dish dish) {
     return SizedBox.expand(
       key: const ValueKey('summary'),
@@ -305,15 +333,7 @@ class SwipePage extends StatelessWidget {
                     ),
                   ),
                 ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, Colors.black54],
-              ),
-            ),
-          ),
+          const DecoratedBox(decoration: _cardBottomScrim),
           if (swipeIndex == 0)
             Positioned(
               top: 16,
@@ -405,15 +425,7 @@ class SwipePage extends StatelessWidget {
                           ),
                         ),
                       ),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black54],
-                    ),
-                  ),
-                ),
+                const DecoratedBox(decoration: _detailsHeaderBottomScrim),
                 Positioned(
                   left: 16,
                   right: 16,
@@ -591,15 +603,7 @@ class SwipePage extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                          Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Colors.transparent, Colors.black54],
-                              ),
-                            ),
-                          ),
+                          const DecoratedBox(decoration: _cardBottomScrim),
                         ],
                       ),
                     ),
